@@ -102,6 +102,17 @@ echo $_GET['id']; // Outputs: 99
 - `system_files/`: Core libraries, plugins, and installed widgets.
 - `view.php`: Central registry for your screen functions.
 - `system_config.php`: Global configuration and auto-loading.
+- `ui_config.php` : this is the app entry poin configuration
+- `index.php` : this is the main page rendera that requires the system_config
+- `main.js` : the javascript for the users custome settings
+- `offline.html` : this is the offline page that is shown when a user is offline in the app
+- `sw.js` : this is the service worker configuration file for a PWA
+- `create_bk_request.php` : this is the file that handles the backend request made by users 
+- 'call_bk_request.php` : this is the file  tht handles that enables the request sent by create_bk_request
+- `composer.json` : this is the composer configuration file
+- `manifest.json : this is the manifest needed to make a good PWA
+- `ozi` : this is the file that handles the shell comands in system_files/labraries/ozi_comands/
+- `
 
 ---
 
