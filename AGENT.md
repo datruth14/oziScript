@@ -184,9 +184,12 @@ Managed by:
 
 System_files/Cssd.php
 
-Bootstrap is available by default.
+Tailwind CSS is available by default (in-browser build - no Node/npm needed).
 
-Prefer Bootstrap before creating custom UI systems.
+Prefer Tailwind utility classes before creating custom UI systems.
+
+The default theme, font (Inter) and animation helpers live in the `<style type="text/tailwindcss">`
+block inside Cssd.php. Custom design tokens go there.
 
 ---
 
@@ -304,10 +307,13 @@ Keep code beginner-friendly.
 
 Use:
 
-* Bootstrap
+* Tailwind CSS (default utility-first framework)
 * HTML5
 * CSS3
 * Vanilla JavaScript
+
+Bootstrap is NOT part of the default stack. Only reintroduce it if explicitly
+requested.
 
 Avoid introducing:
 

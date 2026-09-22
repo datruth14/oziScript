@@ -14,7 +14,7 @@
 - 🚀 **Native Device Bridge**: One JS API (`OziDevice`) across Web, PWA, Electron, Capacitor, and native Android WebView.
 - 📡 **JSON API Layer**: Expose your cores as raw JSON endpoints (`/api/...`) for native apps and scripts.
 - 🏗️ **Real Native Builds**: `php ozi build apk/ios` actually scaffolds Android/iOS targets, plus Electron for desktop.
-- 🎨 **Premium UI Kit**: Standardized, high-quality widgets with animations (Cyberpunk, Glassmorphism, Aurora).
+- 🎨 **Premium UI Kit**: Standardized, modern widgets (gradient heroes, glass nav) styled with **Tailwind CSS** out of the box - no build step, no npm.
 
 ---
 
@@ -91,7 +91,7 @@ In oziScript, you don't write complex HTML. You call widgets like Lego blocks in
 // components/index.php
 ozi_nav_simple("My Brand");
 
-heroSection11(
+ozi_hero_modern(
     title: "The Future is Now",
     subTitle: "Composed entirely using Ozi Widgets.",
     btnText: "Join Now"

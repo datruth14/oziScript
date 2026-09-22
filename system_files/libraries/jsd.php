@@ -2,10 +2,7 @@
 
 function JavascriptDependency() {
     ?>
-            <!-- Bootstrap JS File -->
-            <script src="assets/style/default_js/bootstrap.bundle.min.js"></script> 
-
-            <!--sweet alert-->
+            <!--Sweet alert-->
             <script src="assets/style/default_js/sweetalert.js"></script>
 
             <!--Default javascript-->

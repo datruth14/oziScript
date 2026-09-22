@@ -4,6 +4,7 @@
 //all the required css dependency for ozi // You can replace with your preffered cssd
 //all the required css dependency for ozi // You can replace with your preffered cssd
 //all the required css dependency for ozi // You can replace with your preffered cssd
+
 function CssDependency() {
    ?>
 
@@ -11,14 +12,15 @@ function CssDependency() {
     <!--Load css/sass/scss dependencies here-->
     <!--Load css/sass/scss dependencies here-->
 
-    <!--Bootstrap 5 Css -->
-    <link rel="stylesheet" href="assets/style/default_css/bootstrap.min.css">
+    <!-- Tailwind CSS (v4 in-browser build - no build step needed) -->
+    <script src="https://cdn.jsdelivr.net/npm/@tailwindcss/browser@4"></script>
 
+    <!-- Inter font (modern default typeface) -->
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
 
-    <!-- Animate.js-lib -->
-    <link rel="stylesheet" href="assets/style/default_css/animate.min.css" />
-
-    <!--sweet alert-->
+    <!-- SweetAlert2 -->
     <link rel="stylesheet" href="assets/style/default_css/sweetalert.css" />
 
     <!-- Font Awesome CDN -->
@@ -27,6 +29,32 @@ function CssDependency() {
     <!--default css-->
     <link rel="stylesheet" type="text/css" href="assets/style/default_css/main.css" />
 
+    <!-- Ozi theme: custom Tailwind design tokens + base tweaks -->
+    <style type="text/tailwindcss">
+      @theme {
+        --font-sans: "Inter", ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+      }
+
+      html {
+        scroll-behavior: smooth;
+      }
+
+      body {
+        text-rendering: optimizeLegibility;
+        -webkit-font-smoothing: antialiased;
+      }
+
+      code {
+        font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+        font-size: 0.9em;
+      }
+
+      @keyframes ozi-fade-up {
+        from { opacity: 0; transform: translateY(16px); }
+        to   { opacity: 1; transform: translateY(0); }
+      }
+      .ozi-fade-up { animation: ozi-fade-up 0.6s ease both; }
+    </style>
 
     
  

@@ -16,12 +16,15 @@ function widget() {
     require "components/widget.php";
 }
 
-function todo() {
-    require "components/todo.php";
-}
 
 function api() {
     ApiDispatch();
+}
+
+
+function dashboard() {
+    //require "system_files/libraries/db_config.php";
+    require "components/dashboard.php";
 }
 
 

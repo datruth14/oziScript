@@ -64,19 +64,16 @@ function ScreenRouter()
   }
 
   http_response_code(404);
-  if (file_exists("screens/404")) {
+if (file_exists("screens/404")) {
     require "screens/404";
   } else {
     echo '
-      <div style="min-height: 100vh;" class="page-wrap d-flex flex-row align-items-center">
-        <div class="container">
-          <div class="row justify-content-center">
-            <div class="col-md-12 text-center">
-              <span class="display-1 d-block">404</span>
-              <div class="mb-4 lead">The page you are looking for was not found.</div>
-              <a href="./" class="btn btn-link">Back to Home</a>
-            </div>
-          </div>
-        </div>';
+      <section style="min-height:70vh" class="flex items-center justify-center px-4 py-24">
+        <div class="text-center">
+          <span class="block text-6xl font-extrabold text-slate-900">404</span>
+          <div class="mt-4 text-slate-500">The page you are looking for was not found.</div>
+          <a href="./" class="mt-6 inline-flex rounded-xl bg-indigo-600 px-6 py-3 text-sm font-semibold text-white transition hover:bg-indigo-700">Back to Home</a>
+        </div>
+      </section>';
   }
 }

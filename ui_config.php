@@ -38,7 +38,7 @@ if ($isApiRoute) {
 <head>
     <meta charset="UTF-8">
     <meta http-equiv="X-UA-Compatible" content="IE=edge">
-    <meta name="theme-color" content="#212529">
+    <meta name="theme-color" content="#4f46e5">
     <meta name="description" content="Ozi Script">
     <meta name="keyword" content="Build web app with ease using ozi script">
     <meta name="viewport" content="width=device-width, initial-scale=1, minimum-scale=1">
@@ -66,7 +66,18 @@ if ($isApiRoute) {
     <!-- App Entry Point -->
 
     <div id="content">
-        <?php ScreenRouter(); ?>
+        <?php
+        // App shell: when enabled in app config, every screen renders inside a
+        // sidebar layout (Base UI Kit). Screens stay plain markup either way.
+        $shell = ozi_app_config('sidebar', []);
+        if (!empty($shell['enabled'])) {
+            ozi_sidebar_start($shell['brand'] ?? 'oziScript', $shell['links'] ?? []);
+        }
+        ScreenRouter();
+        if (!empty($shell['enabled'])) {
+            ozi_sidebar_end();
+        }
+        ?>
     </div>
 
 

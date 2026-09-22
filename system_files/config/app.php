@@ -49,6 +49,21 @@ function ozi_app_config(?string $key = null, mixed $default = null): mixed
 
             // API namespace used by the ApiRouter. Change with care.
             'api_namespace' => 'api',
+
+            // App-wide sidebar shell: wraps EVERY screen in a dashboard-style
+            // layout (dark sidebar + content column). Set 'enabled' to false
+            // to render screens bare again. The brand + links are the single
+            // source of navigation for the whole app.
+            'sidebar' => [
+                'enabled' => true,
+                'brand'   => '<i class="fas fa-bolt mr-1"></i>oziScript',
+                'links'   => [
+                    '<i class="fas fa-gauge-high w-5 text-center"></i> Dashboard'    => linkTo('dashboard'),
+                    '<i class="fas fa-home w-5 text-center"></i> Home'               => linkTo('homepage'),
+                    '<i class="fas fa-box-open w-5 text-center"></i> Widgets'        => linkTo('widget'),
+                    '<i class="fas fa-database w-5 text-center"></i> API /ping'      => '/api/ping',
+                ],
+            ],
         ];
     }
 
