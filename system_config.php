@@ -40,8 +40,14 @@ $files = [
     'libraries' => [
         /*=======  GETTING LIBRARIES FILES ....  ============*/
 
+        //calling app config (single source of truth for builds/bridge) 
+        require "system_files/config/app.php",
         //calling app router Lib
         require "system_files/libraries/router.php",
+        //calling the JSON API Layer
+        require "system_files/libraries/api.php",
+        //calling the Device Bridge (Web/PWA/Electron/Capacitor/Native)
+        require "system_files/libraries/device_bridge.php",
         //calling cssd lib
         require "system_files/libraries/cssd.php",
         //calling jsd lib

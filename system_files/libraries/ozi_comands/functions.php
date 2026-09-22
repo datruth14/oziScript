@@ -44,6 +44,9 @@ function installWidget($widgetName, $folder, $configFile)
     }
     echo "Widget $widgetName installed successfully.\n";
 
+    // Record the file hash so future audits can detect tampering/drift.
+    ozi_deps_record('widgets', $widgetName, hash_file('sha256', $filePath));
+
     // Update system_config.php
     updateConfigFile($configFile, $widgetName, $folder, 'add');
 }
@@ -56,6 +59,7 @@ function removeWidget($widgetName, $folder, $configFile)
     // Remove the widget file
     if (file_exists($filePath)) {
         unlink($filePath);
+        ozi_deps_remove('widgets', $widgetName);
         echo "Widget $widgetName removed successfully.\n";
     } else {
         echo "Widget $widgetName does not exist in the folder.\n";
@@ -261,6 +265,9 @@ function installPluginFolder($pluginName, $folder, $configFile)
     // Recursively download the folder and its contents
     downloadFolderRecursively($apiUrl, $folder . DIRECTORY_SEPARATOR . $pluginName);
 
+    // Record a stable fingerprint so audits can verify integrity later.
+    ozi_deps_record('plugins', $pluginName, ozi_hash_dir($folder . DIRECTORY_SEPARATOR . $pluginName));
+
     // Update system_config.php
     updatePluginConfigFile($configFile, $pluginName, $folder, 'add');
 }
@@ -281,6 +288,7 @@ function removePluginFolder($pluginName, $folder, $configFile)
         }
 
         rmdir($pluginFolder);
+        ozi_deps_remove('plugins', $pluginName);
         echo "Plugin $pluginName removed successfully.\n";
     } else {
         echo "Plugin $pluginName does not exist in the folder.\n";
@@ -581,6 +589,591 @@ function delete_bk_request($request_name)
     }
 
     echo "Backend request '$request_name' deleted successfully!\n";
+}
+
+
+//==========================================================================
+//  CROSS-PLATFORM: INSTALL INTEGRITY MANIFEST + AUDIT
+//==========================================================================
+
+function ozi_deps_manifest_path() {
+    return 'system_files' . DIRECTORY_SEPARATOR . 'deps.sha256.json';
+}
+
+function ozi_deps_read() {
+    $p = ozi_deps_manifest_path();
+    if (!file_exists($p)) {
+        return ['widgets' => [], 'plugins' => []];
+    }
+    $d = json_decode(file_get_contents($p), true);
+    return (is_array($d)) ? $d : ['widgets' => [], 'plugins' => []];
+}
+
+function ozi_deps_save($deps) {
+    file_put_contents(ozi_deps_manifest_path(), json_encode($deps, JSON_PRETTY_PRINT | JSON_UNESCAPED_SLASHES));
+}
+
+function ozi_deps_record($type, $name, $hash) {
+    $deps = ozi_deps_read();
+    $deps[$type][$name] = $hash;
+    ozi_deps_save($deps);
+}
+
+function ozi_deps_remove($type, $name) {
+    $deps = ozi_deps_read();
+    unset($deps[$type][$name]);
+    ozi_deps_save($deps);
+}
+
+// Stable fingerprint for a folder: sorted per-file md5s combined.
+function ozi_hash_dir($dir) {
+    $files = [];
+    $it = new RecursiveIteratorIterator(
+        new RecursiveDirectoryIterator($dir, FilesystemIterator::SKIP_DOTS)
+    );
+    foreach ($it as $f) {
+        if ($f->isFile()) {
+            $files[] = $f->getPathname();
+        }
+    }
+    sort($files);
+    $acc = '';
+    foreach ($files as $f) {
+        $acc .= md5_file($f) . ':' . basename($f) . ';';
+    }
+    return md5($acc);
+}
+
+/**
+ * Verify the integrity of every installed widget and plugin against the
+ * manifest, and report files that exist but were never registered.
+ */
+function ozi_audit() {
+    $issues = 0;
+    $deps = ozi_deps_read();
+
+    $scopes = [
+        'widgets' => ['dir' => 'system_files/widgets', 'file' => 'system_files/widgets/%s.php'],
+        'plugins' => ['dir' => 'system_files/plugins',  'file' => 'system_files/plugins/%s'],
+    ];
+
+    foreach ($deps as $type => $items) {
+        if (!isset($scopes[$type])) {
+            continue;
+        }
+        foreach ($items as $name => $expected) {
+            $path = sprintf($scopes[$type]['file'], $name);
+            if (!file_exists($path)) {
+                echo "MISSING: $type '$name' at $path\n";
+                $issues++;
+                continue;
+            }
+            $actual = ($type === 'widgets') ? hash_file('sha256', $path) : ozi_hash_dir($path);
+            if ($actual !== $expected) {
+                echo "MODIFIED: $type '$name' does not match installed hash\n";
+                $issues++;
+            }
+        }
+    }
+
+    // Drift: files on disk that are not in the manifest.
+    foreach ($scopes as $type => $scope) {
+        if (!is_dir($scope['dir'])) {
+            continue;
+        }
+        $entries = scandir($scope['dir']);
+        foreach ($entries as $entry) {
+            if ($entry === '.' || $entry === '..') {
+                continue;
+            }
+            $key = ($type === 'widgets') ? pathinfo($entry, PATHINFO_FILENAME) : $entry;
+            if (!isset($deps[$type][$key])) {
+                echo "UNREGISTERED: $type '$entry' is on disk but not in the manifest\n";
+                $issues++;
+            }
+        }
+    }
+
+    if ($issues === 0) {
+        echo "Audit passed: all installed dependencies are intact.\n";
+    } else {
+        echo "Audit found $issues issue(s). Review with 'php ozi audit'.\n";
+        echo "To re-add missing entries run: php ozi widget <name> install (won't overwrite existing files).\n";
+    }
+    return $issues === 0;
+}
+
+
+//==========================================================================
+//  CROSS-PLATFORM: JSON API ENDPOINT MANAGEMENT
+//==========================================================================
+
+/**
+ * Ensure the pieces needed for the /api namespace exist:
+ *   screens/api, view.php api() and the api.php library registration.
+ */
+function ensure_api_routing() {
+    if (!is_dir('system_files/api')) {
+        mkdir('system_files/api', 0777, true);
+        echo "Created folder: system_files/api\n";
+    }
+
+    if (!file_exists('screens/api')) {
+        file_put_contents('screens/api', "<?php api(); ?>");
+        echo "Created route: screens/api\n";
+    }
+
+    if (file_exists('view.php') && strpos(file_get_contents('view.php'), 'function api()') === false) {
+        file_put_contents('view.php', "\nfunction api() {\n    ApiDispatch();\n}\n\n", FILE_APPEND);
+        echo "Registered api() in view.php\n";
+    }
+
+    if (file_exists('system_config.php') && strpos(file_get_contents('system_config.php'), 'libraries/api.php') === false) {
+        $config = file_get_contents('system_config.php');
+        $needle = 'require "system_files/libraries/router.php",';
+        if (strpos($config, $needle) !== false) {
+            $config = str_replace(
+                $needle,
+                $needle . "\n        //calling the JSON API Layer\n" . '        require "system_files/libraries/api.php",',
+                $config
+            );
+            file_put_contents('system_config.php', $config);
+            echo "Registered api.php in system_config.php\n";
+        }
+    }
+}
+
+function create_api($name) {
+    $name = preg_replace('/[^a-zA-Z0-9_\-]/', '', $name);
+    if ($name === '') {
+        echo "Invalid API endpoint name.\n";
+        return;
+    }
+
+    ensure_api_routing();
+
+    $file = "system_files/api/$name.php";
+    if (file_exists($file)) {
+        echo "API endpoint '$name' already exists at $file\n";
+        return;
+    }
+
+    $stub = "<?php\n\n"
+        . "/*\n"
+        . " * API endpoint: $name\n"
+        . " * URL: /api/$name\n"
+        . " */\n\n"
+        . "api_require_method('GET', 'POST');\n\n"
+        . "\$input = api_input();\n\n"
+        . "api_response([\n"
+        . "    'status'   => 'ok',\n"
+        . "    'endpoint' => '$name',\n"
+        . "    'data'     => \$input,\n"
+        . "]);\n";
+
+    file_put_contents($file, $stub);
+    echo "API endpoint '$name' created at $file\n";
+    echo "Test it at /api/$name\n";
+}
+
+function delete_api($name) {
+    $name = preg_replace('/[^a-zA-Z0-9_\-]/', '', $name);
+    $file = "system_files/api/$name.php";
+    if (file_exists($file)) {
+        unlink($file);
+        echo "API endpoint '$name' deleted.\n";
+    } else {
+        echo "API endpoint '$name' does not exist.\n";
+    }
+}
+
+
+//==========================================================================
+//  CROSS-PLATFORM: NATIVE BUILD TOOLING
+//==========================================================================
+
+/**
+ * Generate a self-contained Android (WebView + JS bridge) project under
+ * native/android using the App Configuration. No npm required.
+ */
+function generate_android_wrapper($url) {
+    $pkg        = ozi_app_config('package_id', 'com.ozi.myapp');
+    $appName    = ozi_app_config('name', 'oziScript App');
+    $version    = ozi_app_config('version', '1.0.0');
+    $versionCode = (int) ozi_app_config('version_code', 1);
+    $allowHttp  = ozi_app_config('allow_http', true) ? 'true' : 'false';
+    $pkgPath    = str_replace('.', '/', $pkg);
+    $root       = 'native/android';
+
+    if (is_dir($root)) {
+        echo "Android project already exists at $root. Remove it first to regenerate.\n";
+        return false;
+    }
+
+    $dirs = [
+        "$root/app/src/main/res/values",
+        "$root/app/src/main/java/$pkgPath",
+        "$root/gradle/wrapper",
+    ];
+    foreach ($dirs as $d) {
+        mkdir($d, 0777, true);
+    }
+
+    // ---- settings.gradle ----
+    file_put_contents("$root/settings.gradle", <<<G1
+pluginManagement {
+    repositories {
+        google()
+        mavenCentral()
+        gradlePluginPortal()
+    }
+}
+dependencyResolutionManagement {
+    repositoriesMode.set(RepositoriesMode.FAIL_ON_PROJECT_REPOS)
+    repositories {
+        google()
+        mavenCentral()
+    }
+}
+rootProject.name = "oziApp"
+include ':app'
+G1);
+
+    // ---- root build.gradle ----
+    file_put_contents("$root/build.gradle", <<<G2
+plugins {
+    id 'com.android.application' version '8.2.2' apply false
+}
+G2);
+
+    // ---- gradle.properties ----
+    file_put_contents("$root/gradle.properties", "org.gradle.jvmargs=-Xmx2048m\nandroid.useAndroidX=true\n");
+
+    // ---- wrapper properties (version pinned for Gradle 8.x) ----
+    file_put_contents("$root/gradle/wrapper/gradle-wrapper.properties",
+        "distributionBase=GRADLE_USER_HOME\ndistributionPath=wrapper/dists\n" .
+        "distributionUrl=https\\://services.gradle.org/distributions/gradle-8.4-bin.zip\n" .
+        "zipStoreBase=GRADLE_USER_HOME\nzipStorePath=wrapper/dists\n");
+
+    // ---- app/build.gradle ----
+    file_put_contents("$root/app/build.gradle", <<<G3
+plugins {
+    id 'com.android.application'
+}
+
+android {
+    namespace '$pkg'
+    compileSdk 34
+
+    defaultConfig {
+        applicationId "$pkg"
+        minSdk 21
+        targetSdk 34
+        versionCode $versionCode
+        versionName "$version"
+    }
+
+    buildTypes {
+        release {
+            minifyEnabled false
+        }
+    }
+
+    compileOptions {
+        sourceCompatibility JavaVersion.VERSION_1_8
+        targetCompatibility JavaVersion.VERSION_1_8
+    }
+}
+
+dependencies {}
+G3);
+
+    // ---- proguard ----
+    file_put_contents("$root/app/proguard-rules.pro", "# OziScript generated app\n");
+
+    // ---- strings.xml ----
+    file_put_contents("$root/app/src/main/res/values/strings.xml", <<<G4
+<resources>
+    <string name="app_name">$appName</string>
+</resources>
+G4);
+
+    // ---- styles.xml (platform theme, no appcompat needed) ----
+    file_put_contents("$root/app/src/main/res/values/styles.xml", <<<G5
+<resources>
+    <style name="OziTheme" parent="android:Theme.Material.Light.NoActionBar"/>
+</resources>
+G5);
+
+    // ---- AndroidManifest.xml ----
+    $networkConfig = '';
+    if (ozi_app_config('allow_http', true)) {
+        $networkConfig = '<networkSecurityConfig android:resource="@xml/network_security_config"/>';
+    }
+    if (!is_dir("$root/app/src/main/res/xml")) {
+        mkdir("$root/app/src/main/res/xml", 0777, true);
+    }
+    file_put_contents("$root/app/src/main/res/xml/network_security_config.xml", <<<G6
+<network-security-config>
+    <base-config cleartextTrafficPermitted="true"/>
+</network-security-config>
+G6);
+
+    file_put_contents("$root/app/src/main/AndroidManifest.xml", <<<G7
+<?xml version="1.0" encoding="utf-8"?>
+<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+
+    <uses-permission android:name="android.permission.INTERNET"/>
+    <uses-permission android:name="android.permission.VIBRATE"/>
+    <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE"/>
+
+    <application
+        android:label="@string/app_name"
+        android:theme="@style/OziTheme"
+        android:usesCleartextTraffic="$allowHttp"
+        $networkConfig>
+
+        <activity
+            android:name=".MainActivity"
+            android:exported="true"
+            android:configChanges="orientation|screenSize|keyboardHidden">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN"/>
+                <category android:name="android.intent.category.LAUNCHER"/>
+            </intent-filter>
+        </activity>
+    </application>
+</manifest>
+G7);
+
+    // ---- MainActivity.java ----
+    file_put_contents("$root/app/src/main/java/$pkgPath/MainActivity.java", <<<G8
+package $pkg;
+
+import android.annotation.SuppressLint;
+import android.app.Activity;
+import android.content.Context;
+import android.content.Intent;
+import android.content.SharedPreferences;
+import android.net.ConnectivityManager;
+import android.net.NetworkInfo;
+import android.net.Uri;
+import android.os.BatteryManager;
+import android.os.Build;
+import android.os.Bundle;
+import android.os.VibrationEffect;
+import android.os.Vibrator;
+import android.view.View;
+import android.view.WindowManager;
+import android.webkit.JavascriptInterface;
+import android.webkit.WebSettings;
+import android.webkit.WebView;
+import android.webkit.WebViewClient;
+import android.widget.Toast;
+
+import org.json.JSONObject;
+
+public class MainActivity extends Activity {
+
+    public static final String APP_URL = "$url";
+    private WebView webView;
+
+    @SuppressLint("SetJavaScriptEnabled")
+    @Override
+    protected void onCreate(Bundle savedInstanceState) {
+        super.onCreate(savedInstanceState);
+
+        getWindow().addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
+
+        webView = new WebView(this);
+        WebSettings settings = webView.getSettings();
+        settings.setJavaScriptEnabled(true);
+        settings.setDomStorageEnabled(true);
+        settings.setAllowFileAccess(true);
+        settings.setLoadWithOverviewMode(true);
+        settings.setUseWideViewPort(true);
+        settings.setBuiltInZoomControls(false);
+        settings.setSupportZoom(false);
+
+        webView.setWebViewClient(new WebViewClient());
+        webView.addJavascriptInterface(new OziNativeBridge(), "OziNative");
+
+        setContentView(webView);
+        webView.loadUrl(APP_URL);
+    }
+
+    @Override
+    public void onBackPressed() {
+        if (webView != null && webView.canGoBack()) {
+            webView.goBack();
+        } else {
+            super.onBackPressed();
+        }
+    }
+
+    private class OziNativeBridge {
+
+        @JavascriptInterface
+        public String getBaseUrl() {
+            return APP_URL;
+        }
+
+        @JavascriptInterface
+        public String isOnline() {
+            ConnectivityManager cm = (ConnectivityManager) getSystemService(Context.CONNECTIVITY_SERVICE);
+            if (cm == null) return "false";
+            NetworkInfo ni = cm.getActiveNetworkInfo();
+            return (ni != null && ni.isConnected()) ? "true" : "false";
+        }
+
+        private SharedPreferences prefs() {
+            return getSharedPreferences("ozi_prefs", Context.MODE_PRIVATE);
+        }
+
+        @JavascriptInterface
+        public String getItem(String key) {
+            return prefs().getString(key, null);
+        }
+
+        @JavascriptInterface
+        public void setItem(String key, String value) {
+            prefs().edit().putString(key, value).apply();
+        }
+
+        @JavascriptInterface
+        public void removeItem(String key) {
+            prefs().edit().remove(key).apply();
+        }
+
+        @JavascriptInterface
+        public void vibrate(long durationMs) {
+            Vibrator v = (Vibrator) getSystemService(Context.VIBRATOR_SERVICE);
+            if (v == null || !v.hasVibrator()) return;
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+                v.vibrate(VibrationEffect.createOneShot(durationMs, VibrationEffect.DEFAULT_AMPLITUDE));
+            } else {
+                v.vibrate(durationMs);
+            }
+        }
+
+        @JavascriptInterface
+        public void toast(String message) {
+            runOnUiThread(new Runnable() {
+                @Override
+                public void run() {
+                    Toast.makeText(MainActivity.this, message, Toast.LENGTH_SHORT).show();
+                }
+            });
+        }
+
+        @JavascriptInterface
+        public String getBattery() {
+            try {
+                BatteryManager bm = (BatteryManager) getSystemService(Context.BATTERY_SERVICE);
+                if (bm == null) return null;
+                JSONObject o = new JSONObject();
+                o.put("level", bm.getIntProperty(BatteryManager.BATTERY_PROPERTY_CAPACITY));
+                o.put("charging", bm.isCharging());
+                return o.toString();
+            } catch (Exception e) {
+                return null;
+            }
+        }
+
+        @JavascriptInterface
+        public void openExternal(String url) {
+            try {
+                Intent i = new Intent(Intent.ACTION_VIEW, Uri.parse(url));
+                startActivity(i);
+            } catch (Exception ignored) {}
+        }
+
+        @JavascriptInterface
+        public void share(String json) {
+            try {
+                JSONObject o = new JSONObject(json == null ? "{}" : json);
+                String text = o.optString("text", "");
+                String url = o.optString("url", "");
+                Intent send = new Intent(Intent.ACTION_SEND);
+                send.setType("text/plain");
+                send.putExtra(Intent.EXTRA_TEXT, (text + " " + url).trim());
+                startActivity(Intent.createChooser(send, o.optString("title", "Share")));
+            } catch (Exception ignored) {}
+        }
+
+        @JavascriptInterface
+        public void back() {
+            runOnUiThread(new Runnable() {
+                @Override
+                public void run() {
+                    onBackPressed();
+                }
+            });
+        }
+    }
+}
+G8);
+
+    echo "Android project generated at $root\n";
+    echo "  URL:        $url\n";
+    echo "  Package:    $pkg\n";
+    echo "  Version:    $version ($versionCode)\n\n";
+    echo "Build steps:\n";
+    echo "  1. Install Android Studio + SDK 34, or set ANDROID_HOME.\n";
+    echo "  2. cd native/android\n";
+    echo "  3. gradle wrapper && ./gradlew assembleDebug   (or open in Android Studio)\n";
+    echo "  4. APK at: native/android/app/build/outputs/apk/debug/app-debug.apk\n";
+    return true;
+}
+
+/**
+ * Scaffold a Capacitor project (best for iOS/Android/web native tooling).
+ */
+function scaffold_capacitor($url, $platform) {
+    if (!is_dir('native/capacitor')) {
+        mkdir('native/capacitor', 0777, true);
+    }
+
+    $appName = ozi_app_config('name', 'oziScript App');
+    $pkg = ozi_app_config('package_id', 'com.ozi.myapp');
+
+    file_put_contents('native/capacitor/package.json', json_encode([
+        'name' => strtolower(str_replace(' ', '_', ozi_app_config('short_name', 'oziApp'))),
+        'version' => ozi_app_config('version', '1.0.0'),
+        'private' => true,
+        'scripts' => ['sync' => 'npx cap sync ' . $platform],
+        'dependencies' => [
+            '@capacitor/core' => '^5.7.0',
+            '@capacitor/app'  => '^5.0.0',
+            '@capacitor/app-launcher' => '^5.0.0',
+            '@capacitor/haptics' => '^5.0.0',
+            '@capacitor/status-bar' => '^5.0.0',
+        ],
+        'devDependencies' => [
+            '@capacitor/cli' => '^5.7.0',
+            '@capacitor/' . $platform => '^5.7.0',
+        ],
+    ], JSON_PRETTY_PRINT | JSON_UNESCAPED_SLASHES));
+
+    file_put_contents('native/capacitor/capacitor.config.json', json_encode([
+        'appId' => $pkg,
+        'appName' => $appName,
+        'webDir' => '../../' . 'assets',
+        'server' => ['url' => $url, 'cleartext' => ozi_app_config('allow_http', true)],
+    ], JSON_PRETTY_PRINT | JSON_UNESCAPED_SLASHES));
+
+    echo "Capacitor scaffold generated at native/capacitor\n";
+    echo "Build steps ($platform):\n";
+    echo "  cd native/capacitor\n";
+    echo "  npm install\n";
+    echo "  npx cap add $platform\n";
+    echo "  npx cap sync $platform\n";
+    if ($platform === 'ios') {
+        echo "  npx cap open ios        (requires macOS + Xcode)\n";
+    } else {
+        echo "  npx cap open android    (requires Android Studio)\n";
+    }
+    return true;
 }
 
 

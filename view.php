@@ -16,4 +16,12 @@ function widget() {
     require "components/widget.php";
 }
 
+function todo() {
+    require "components/todo.php";
+}
+
+function api() {
+    ApiDispatch();
+}
+
 

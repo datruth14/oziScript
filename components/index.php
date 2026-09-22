@@ -6,11 +6,11 @@
 
 // 1. Navigation
 ozi_nav_simple(
-    brand: "oziScript",
+    brand: '<i class="fas fa-check-circle me-2"></i>oziScript',
     links: [
         "Home" => linkTo("homepage"),
+        "Todo App" => linkTo("todo"),
         "Widgets" => linkTo("widgets"),
-        "About" => linkTo("about")
     ]
 );
 

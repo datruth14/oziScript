@@ -1,0 +1,19 @@
+# OziScript generated / build outputs
+native/
+node_modules/
+vendor/
+
+# Databases
+*.db
+*.sqlite
+
+# OS junk
+.DS_Store
+Thumbs.db
+
+# Logs & temp
+*.log
+*.tmp
+
+# Composer
+composer.phar

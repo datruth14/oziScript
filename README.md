@@ -11,6 +11,9 @@
 - 🛣️ **Pretty URLs**: Clean, path-based routing (e.g., `/about/id/1`) built-in.
 - 📦 **Remote Ecosystem**: Install widgets and plugins directly from the [oziDependencies](https://github.com/datruth14/oziDependencies) repository.
 - 🛠️ **Powerful CLI**: Manage your entire app life cycle with the `ozi` command-line tool.
+- 🚀 **Native Device Bridge**: One JS API (`OziDevice`) across Web, PWA, Electron, Capacitor, and native Android WebView.
+- 📡 **JSON API Layer**: Expose your cores as raw JSON endpoints (`/api/...`) for native apps and scripts.
+- 🏗️ **Real Native Builds**: `php ozi build apk/ios` actually scaffolds Android/iOS targets, plus Electron for desktop.
 - 🎨 **Premium UI Kit**: Standardized, high-quality widgets with animations (Cyberpunk, Glassmorphism, Aurora).
 
 ---
@@ -55,6 +58,21 @@ The `ozi` tool is your companion for building apps.
 - **Install**: `php ozi plugin <name> install` (e.g., `php ozi plugin mailer install`)
 - **Remove**: `php ozi plugin <name> remove`
 
+### Manage JSON API Endpoints
+- **Create**: `php ozi api <name> create` (produces `/api/<name>`)
+- **Delete**: `php ozi api <name> delete`
+
+### Build for Other Platforms
+- `php ozi build apk https://yoursite.com` (Android WebView app, no npm needed)
+- `php ozi build ios https://yoursite.com` (Capacitor scaffold, needs macOS/Xcode)
+- `php ozi build android https://yoursite.com` (Capacitor scaffold)
+- `php ozi build mac|windows|linux https://yoursite.com` (Electron)
+
+Identity, package id and version for every build come from `system_files/config/app.php`.
+
+### Audit Dependencies
+- `php ozi audit` (checks installed widgets/plugins against `system_files/deps.sha256.json`)
+
 ---
 
 ## 📐 Building Your App
@@ -92,6 +110,30 @@ Pretty URL parameters are automatically parsed into the `$_GET` superglobal:
 echo $_GET['id']; // Outputs: 99
 ```
 
+### 4. Native Device Features (One Codebase)
+Every screen automatically gets a global `OziDevice` object. Use the same
+calls on Web, PWA, Electron, iOS and Android:
+```html
+<script>
+  OziDevice.getBattery().then(b => console.log(b.level + '%'));
+  OziDevice.vibrate(200);
+  OziDevice.toast("Saved");
+  OziDevice.store.set("token", "abc").then(() => OziDevice.store.get("token"));
+  OziDevice.share({ title: "My App", url: "https://example.com" });
+</script>
+```
+
+### 5. JSON API for Native Apps
+Cores are reusable as raw JSON endpoints reachable by your native screen, AJAX, or any script:
+```php
+// system_files/api/status.php
+api_require_method('GET');
+api_response(['status' => 'ok', 'version' => ozi_app_config('version')]);
+```
+```bash
+curl https://yoursite.com/api/status
+```
+
 ---
 
 ## 📂 Project Structure
@@ -100,6 +142,11 @@ echo $_GET['id']; // Outputs: 99
 - `components/`: Pure logic/UI functions for your pages.
 - `screens/`: Route entry points (automatically handled).
 - `system_files/`: Core libraries, plugins, and installed widgets.
+- `system_files/config/app.php`: Single app config (name, version, package id, build URL).
+- `system_files/libraries/api.php`: JSON API layer (`api_response`, `api_input`, `ApiDispatch`).
+- `system_files/libraries/device_bridge.php`: `OziDevice` platform bridge.
+- `system_files/api/`: JSON API endpoint cores (`/api/<name>`).
+- `system_files/deps.sha256.json`: Integrity manifest for installed widgets/plugins.
 - `view.php`: Central registry for your screen functions.
 - `system_config.php`: Global configuration and auto-loading.
 - `ui_config.php` : this is the app entry poin configuration

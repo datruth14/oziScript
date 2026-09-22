@@ -1,5 +1,37 @@
-<?php if (php_sapi_name() === 'cli')
-    return; ?>
+<?php
+if (php_sapi_name() === 'cli')
+    return;
+
+// Raw JSON API short-circuit: requests to the API namespace render no HTML shell.
+$apiNs   = ozi_app_config('api_namespace', 'api');
+$reqUri  = $_SERVER['REQUEST_URI'] ?? '/';
+$baseDir = dirname($_SERVER['SCRIPT_NAME'] ?? '/');
+$path    = ($baseDir !== '/' && strpos($reqUri, $baseDir) === 0)
+    ? substr($reqUri, strlen($baseDir))
+    : $reqUri;
+$path = trim(explode('?', $path)[0], '/');
+$segments = explode('/', $path);
+$firstSeg  = $segments[0] ?? '';
+$isApiRoute = ($firstSeg === $apiNs) || isset($_GET['s']) && sanitize_screen_name((string)$_GET['s']) === $apiNs;
+
+if ($isApiRoute) {
+    if ($firstSeg === $apiNs) {
+        $rest = array_slice($segments, 1);
+        $parsed = [];
+        for ($i = 0; $i < count($rest); $i += 2) {
+            if (!isset($rest[$i])) continue;
+            if (isset($rest[$i + 1])) {
+                $parsed[$rest[$i]] = $rest[$i + 1];
+            } elseif ($i === 0) {
+                $parsed['endpoint'] = $rest[$i];
+            }
+        }
+        $_GET = array_merge($_GET, $parsed);
+    }
+    ApiDispatch();
+    exit;
+}
+?>
 <!DOCTYPE html>
 <html>
 
@@ -16,6 +48,9 @@
 
     <!-- Main App Manifest Config -->
     <link rel="manifest" href="/manifest.json">
+
+    <!-- Device Bridge bootstrap: exposes app config to Javascript -->
+    <?php DeviceBridge(); ?>
 
     <!--Calling CSS Dependency -->
     <!--Calling CSS Dependency -->
@@ -44,6 +79,9 @@
     <!-- Calling Javascript Dependency -->
     <!-- Calling Javascript Dependency -->
     <?php JavascriptDependency(); ?>
+
+    <!-- Device Bridge runtime: defines the OziDevice global -->
+    <?php DeviceBridgeScript(); ?>
 </body>
 
 </html>

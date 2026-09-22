@@ -343,6 +343,92 @@ Prevent SQL injection.
 
 ---
 
+## Cross-Platform Development Rules
+
+OziScript apps run on every platform from ONE codebase:
+
+Web  PWA  Electron (desktop)  Capacitor (iOS/Android)  Ozi Native (Android WebView)
+
+### App Configuration
+
+Everything platform-specific lives in:
+
+System_files/Config/app.php
+
+Edit it via ozi_app_config('key'). Do not hardcode app name, package ids, or
+server URLs inside screens/components.
+
+### Device Bridge
+
+Access native device features through the global JS object OziDevice, exposed
+automatically on every screen by:
+
+DeviceBridge()  in the head
+
+DeviceBridgeScript()  before </body>
+
+Examples:
+
+OziDevice.getPlatform()
+OziDevice.isOnline()
+OziDevice.getBattery()
+OziDevice.vibrate(200)
+OziDevice.toast("Saved")
+OziDevice.clipboard.write(text)
+OziDevice.share({ title, text, url })
+OziDevice.notify("Title", { body: "..." })
+OziDevice.store.get/set/remove(key)
+OziDevice.openExternal(url)
+OziDevice.back()
+
+Do NOT write platform-specific glue (e.g. native Android calls, Electron IPC)
+in components/screens. Use OziDevice. Add new capability branches inside
+Device_bridge.php only.
+
+### JSON API
+
+Consume backend logic from native apps, scripts and AJAX through raw JSON:
+
+/api/<endpoint>
+/api/<endpoint>/<key>/<value>
+
+Endpoint files live in System_files/Api/*.php.
+
+Create: php ozi api <name> create
+
+Delete: php ozi api <name> delete
+
+Required helpers:
+
+api_response($data, $status)
+api_error($message, $status, $extra)
+api_input($key, $default)
+api_require_method('GET', 'POST')
+
+Endpoint files MUST call api_response()/api_error() and exit via them. They
+are loaded by ApiDispatch(), never rendered through the HTML shell.
+
+### Native Builds
+
+php ozi build apk <url>    generates a self-contained Android WebView app in Native/Android
+php ozi build ios <url>    scaffolds a Capacitor project in Native/Capacitor
+php ozi build android <url>(Capacitor)
+php ozi build mac/windows/linux <url> (Electron)
+
+Package id, version and app name come from App.php.
+
+### Dependency Integrity
+
+Widgets and plugins downloaded by the CLI are hashed into:
+
+System_files/deps.sha256.json
+
+Run php ozi audit to detect modified, missing or unregistered dependencies.
+Do not install widgets/plugins by hand-copying files: always use the CLI so
+the manifest stays in sync.
+
+---
+
 ## Security Rules
 
 Always:

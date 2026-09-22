@@ -245,6 +245,7 @@ $commands = [
             echo "Usage:\n";
             echo "  php ozi build apk [url]\n";
             echo "  php ozi build ios [url]\n";
+            echo "  php ozi build android [url] (via Capacitor)\n";
             echo "  php ozi build mac [url]\n";
             echo "  php ozi build windows [url]\n";
             echo "  php ozi build linux [url]\n";
@@ -253,9 +254,9 @@ $commands = [
 
         $platform = strtolower($args[2]);
 
-        if (!in_array($platform, ['apk', 'ios', 'mac', 'windows', 'linux'])) {
+        if (!in_array($platform, ['apk', 'ios', 'android', 'mac', 'windows', 'linux'])) {
             echo "Unsupported platform: $platform\n";
-            echo "Supported platforms: apk, ios, mac, windows, linux.\n";
+            echo "Supported platforms: apk, ios, android, mac, windows, linux.\n";
             return;
         }
 
@@ -326,6 +327,18 @@ $commands = [
         };
 
         switch ($platform) {
+            case 'apk':
+                generate_android_wrapper($url);
+                break;
+
+            case 'ios':
+                scaffold_capacitor($url, 'ios');
+                break;
+
+            case 'android':
+                scaffold_capacitor($url, 'android');
+                break;
+
             case 'mac':
             case 'windows':
             case 'linux':
@@ -348,9 +361,55 @@ $commands = [
                 break;
 
             default:
-                echo "Error: Platform $platform is not yet supported with Electron.\n";
+                echo "Error: Platform $platform is not supported.\n";
                 break;
         }
+    },
+
+
+    // Command-line tool for JSON API endpoint management
+    'api' => function () {
+        global $argv;
+
+        if (php_sapi_name() !== 'cli') {
+            echo "This script can only be run from the command line.\n";
+            return;
+        }
+
+        $args = $argv;
+
+        if (count($args) < 3 || $args[1] !== 'api') {
+            echo "Usage:\n";
+            echo "  php ozi api <endpointName> create\n";
+            echo "  php ozi api <endpointName> delete\n";
+            return;
+        }
+
+        $endpoint = $args[2];
+        $action = strtolower($args[3] ?? '');
+
+        if (!preg_match('/^[a-zA-Z0-9_\-]+$/', $endpoint)) {
+            echo "Invalid endpoint name. Use letters, numbers, '_' or '-'.\n";
+            return;
+        }
+
+        if ($action === 'create') {
+            create_api($endpoint);
+        } elseif ($action === 'delete') {
+            delete_api($endpoint);
+        } else {
+            echo "Invalid action. Use 'create' or 'delete'.\n";
+        }
+    },
+
+
+    // Command-line tool for dependency integrity auditing
+    'audit' => function () {
+        if (php_sapi_name() !== 'cli') {
+            echo "This script can only be run from the command line.\n";
+            return;
+        }
+        ozi_audit();
     },
 
 
