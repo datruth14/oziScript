@@ -166,9 +166,6 @@ function ozi_sidebar_start($brand = "oziScript", $links = [], $active = '') {
 
     $nav = '';
     foreach ($links as $label => $url) {
-        if (parse_url((string)$url, PHP_URL_PATH) === '/todo') {
-            continue;
-        }
         if ($active !== '') {
             $isActive = ($active === $label || $active === $url);
         } else {
