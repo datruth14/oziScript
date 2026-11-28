@@ -206,7 +206,6 @@ if (!function_exists('ozi_core_require_screen')) {
 // ozi:bk_request:sample:start
 function bk_sample(array $params = [])
 {
-    //require "cores/cores_files/db_config.php";
     return ozi_run_core('sample', $params);
 }
 ozi_register_bk_request('sample', 'bk_sample');

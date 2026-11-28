@@ -769,7 +769,6 @@ function create_bk_request($request_name)
     $block = "// ozi:bk_request:$request_name:start\n"
         . "function $wrapper(array \$params = [])\n"
         . "{\n"
-        . "    //require \"cores/cores_files/db_config.php\";\n"
         . "    return ozi_run_core('$request_name', \$params);\n"
         . "}\n"
         . "ozi_register_bk_request('$request_name', '$wrapper');\n"

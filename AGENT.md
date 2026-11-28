@@ -138,19 +138,22 @@ Endpoint files must call api_response()/api_error().
 
 ---
 
-## Cores/Cores_files
+## System_files/config
 
-Contains helper files and backend dependencies.
+Contains app-level configuration. Database settings live in
+`system_files/config/db_config.php`; it is auto-loaded for every request.
 
 Examples:
 
-Database connection (Cores/Cores_files/db_config.php)
+Database driver and credentials (system_files/config/db_config.php)
+
+App identity and build URL (system_files/config/app.php)
 
 Authentication helpers
 
 Utility functions
 
-Shared backend code
+Shared backend code belongs in Cores, not here.
 
 ---
 
@@ -401,12 +404,13 @@ unless explicitly requested.
 
 Default database:
 
-SQLite. Every app ships with ./database.sqlite and ./database.sql, so it works
-straight from the box. The database is rebuilt automatically when missing.
+One file only: ./database.sql. It is a ready-to-use SQLite database with the
+todos and app_settings tables. Do not add database.json, database.sqlite, or
+database.mysql.sql, and do not add a JSON fallback.
 
 All database configuration lives in:
 
-Cores/Cores_files/db_config.php
+system_files/config/db_config.php
 
 It is auto-loaded by System_config.php, so cores never need to require it.
 
@@ -431,8 +435,9 @@ ozi_db_exec($sql, $params)
 Advanced access: $conn = ozi_db(); $conn->query($sql, $params).
 
 To switch to MySQL, set 'driver' => 'mysql' and fill in the credentials in
-Cores/Cores_files/db_config.php. Import database.mysql.sql first. The ozi_db_*
-helpers do not change.
+system_files/config/db_config.php. Create the matching tables in MySQL first.
+The ozi_db_* helpers do not change. The SQLite driver requires pdo_sqlite; a
+missing extension is an error, not a reason to create a fallback file.
 
 Never put connection code or SQL outside Cores. Sanitize all user input and
 prevent SQL injection.

@@ -90,8 +90,9 @@ $files = [
         require "create_bk_request.php",
 
         //002 Database helpers: SQLite by default, MySQL via one config switch.
-        //    Auto-loaded so every core/screen can call ozi_db_*() directly.
-        require "cores/cores_files/db_config.php",
+        //    Config lives in system_files/config/db_config.php and is auto-loaded
+        //    so every core/screen can call ozi_db_*() directly.
+        require "system_files/config/db_config.php",
 
         //003 BackEnd request caller / JSON dispatcher
         require "call_bk_request.php",

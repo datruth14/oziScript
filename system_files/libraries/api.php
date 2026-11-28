@@ -118,7 +118,11 @@ function ApiDispatch(): void
         api_error("Endpoint '$clean' not found", 404);
     }
 
-    require $file;
+    try {
+        require $file;
+    } catch (Throwable $e) {
+        api_error($e->getMessage(), 500);
+    }
     // If the file did not exit() with a response, default to a generic response.
     api_error("Endpoint '$clean' did not return a response", 500);
 }

@@ -224,15 +224,16 @@ A different core simply names a different screen:
 | `cores/payment_handler.php`      | `ozi_core_require_screen('checkout')` | `/checkout` |
 | `cores/report_handler.php`       | `ozi_core_require_screen('admin', 'dashboard')` | both screens |
 
-### 6. Database (SQLite by default, MySQL when you need it)
+### 6. Database (one file: `database.sql`)
 
-Every app ships with a ready-to-use SQLite database:
+Every app ships with exactly **one** database file: `database.sql`.
 
-- `database.sqlite` — the actual database file, created automatically if missing.
-- `database.sql` — the schema/seed used to rebuild it.
-- `cores/cores_files/db_config.php` — the only file you edit to switch drivers.
+It is a real SQLite database with the `todos` and `app_settings` tables already
+inside it. There is no `database.json`, `database.sqlite`, or
+`database.mysql.sql`, and there is no JSON fallback.
 
-The helpers are auto-loaded by `system_config.php`, so no `require` is needed:
+All database configuration lives in `system_files/config/db_config.php`.
+That file is auto-loaded by `system_config.php`, so no `require` is needed:
 
 ```php
 $todos = ozi_db_all('todos');
@@ -254,7 +255,7 @@ For the raw driver object use `ozi_db()->pdo()` or `ozi_db()->mysqli()`.
 
 Check that the database boots with `/api/db_status`.
 
-To switch to MySQL, edit `cores/cores_files/db_config.php`:
+To switch to MySQL, edit `system_files/config/db_config.php`:
 
 ```php
 'driver' => 'mysql',
@@ -268,11 +269,26 @@ To switch to MySQL, edit `cores/cores_files/db_config.php`:
 ],
 ```
 
-Import `database.mysql.sql` into that database first. The same `ozi_db_*` calls
-keep working, so you do not rewrite your cores.
+Create the tables once in your MySQL database:
 
-If this PHP build has no `pdo_sqlite`, oziScript falls back to `database.json`
-so the app still boots. Install `pdo_sqlite` for real SQLite storage.
+```sql
+CREATE TABLE todos (
+    id INT AUTO_INCREMENT PRIMARY KEY,
+    text VARCHAR(200) NOT NULL,
+    done TINYINT(1) NOT NULL DEFAULT 0,
+    created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP
+);
+
+CREATE TABLE app_settings (
+    id INT AUTO_INCREMENT PRIMARY KEY,
+    `key` VARCHAR(100) NOT NULL UNIQUE,
+    value TEXT
+);
+```
+
+The same `ozi_db_*` calls keep working, so you do not rewrite your cores.
+The default SQLite driver requires `pdo_sqlite`; if it is missing you get a
+clear error telling you to enable it or switch to MySQL.
 
 ### 7. JSON API for Native Apps
 Cores are also reusable as raw JSON endpoints reachable by your native screen, AJAX, or any script:
@@ -295,12 +311,10 @@ curl https://yoursite.com/api/status
 - `cores/`: **All backend business logic and database work.**
 - `cores/<name>.php`: Named backend requests (`/bk/<name>`, `call_bk_request('<name>')`).
 - `cores/api/`: JSON API endpoint cores (`/api/<name>`, `/api/db_status`).
-- `cores/cores_files/`: Shared backend helpers (e.g. `db_config.php`, the DB switch).
-- `database.sqlite`: Default zero-setup SQLite database.
-- `database.sql`: SQLite schema/seed used to rebuild `database.sqlite`.
-- `database.mysql.sql`: Optional schema for MySQL users.
+- `database.sql`: The one default database (SQLite file).
 - `system_files/`: Framework libraries, config, plugins and installed widgets — no app backend.
 - `system_files/config/app.php`: Single app config (name, version, package id, build URL).
+- `system_files/config/db_config.php`: The only DB config/switch + auto-loaded `ozi_db_*` helpers.
 - `system_files/libraries/api.php`: JSON API layer (`api_response`, `api_input`, `ApiDispatch`).
 - `system_files/libraries/device_bridge.php`: `OziDevice` platform bridge.
 - `system_files/deps.sha256.json`: Integrity manifest for installed widgets/plugins.

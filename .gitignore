@@ -3,11 +3,9 @@ native/
 node_modules/
 vendor/
 
-# Databases
+# Databases (the only shipped DB is database.sql)
 *.db
 *.sqlite
-!database.sqlite
-database.json
 
 # OS junk
 .DS_Store
