@@ -28,3 +28,48 @@ function dashboard() {
 }
 
 
+function docs() {
+    require "components/docs.php";
+}
+
+
+function components_page() {
+    require "components/components_page.php";
+}
+
+
+function apis() {
+    require "components/apis.php";
+}
+
+
+function architecture() {
+    require "components/architecture.php";
+}
+
+
+function showcase() {
+    require "components/showcase.php";
+}
+
+
+function blog() {
+    require "components/blog.php";
+}
+
+
+function releases() {
+    require "components/releases.php";
+}
+
+
+function community() {
+    require "components/community.php";
+}
+
+
+function contributing() {
+    require "components/contributing.php";
+}
+
+

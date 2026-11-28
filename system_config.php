@@ -87,6 +87,11 @@ $files = [
     'widgets' => [
         /*=======  GETTING WIDGETS FILES ....  ============*/
 
+        require_once "system_files/widgets/hero_section.php",
+        require_once "system_files/widgets/navbar.php",
+        require_once "system_files/widgets/cardItems.php",
+        require_once "system_files/widgets/fab.php",
+
         /*=======  END GETTING WIDGETS FILES .... ============*/
     ],
 

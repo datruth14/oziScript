@@ -20,7 +20,7 @@
 - 🔐 **Built-In Security**: Auth/roles, CSRF and rate limiting are first-class helpers for `/bk/*` and `/api/*`.
 - 🧾 **Operational Basics**: DB transactions with migration rollback, structured logs with request IDs, JSON error envelopes and cache-backed sessions.
 - ✅ **Tested**: Dependency-free smoke tests plus PHPUnit tests on in-memory SQLite with a CI coverage gate.
-- 📰 **Live release page**: The homepage and `/updates` summarize the current framework build; both read the same display-only release data.
+- 📰 **Docs-style website**: The framework website includes a React Native.dev-inspired docs shell with shared top nav, docs sidebar, footer, and release pages powered by the same display-only release data.
 - 🎨 **Premium UI Kit**: Standardized, modern widgets (gradient heroes, glass nav) styled with **Tailwind CSS** out of the box - no build step, no npm.
 
 ---
@@ -103,6 +103,38 @@ release gate.
 
 ---
 
+
+
+## 🌐 Website Routes
+
+The built-in framework website now includes these top-level routes:
+
+| Route | Purpose |
+| --- | --- |
+| `/` | React Native.dev-inspired homepage |
+| `/docs` | Getting started documentation |
+| `/components` | Component and widget catalog |
+| `/apis` | Backend request and JSON API reference |
+| `/architecture` | Framework architecture and request flow |
+| `/releases` | Release highlights from the shared release snapshot |
+| `/updates` | Full release update page (same data source as `/releases`) |
+| `/community` | Community links and participation |
+| `/contributing` | Contribution workflow and guidelines |
+| `/showcase` | Example app/use-case showcase |
+| `/blog` | Project news and guides |
+| `/dashboard` | Sample app screen in the docs-style shell |
+| `/widget` | Widget demo page |
+
+### Installed oziDependency widgets
+
+The website uses real widgets copied from `oziDependencies-main/dependencies/widgets/` into `system_files/widgets/` and registered in `system_config.php`:
+
+- `hero_section.php` - `heroSection1()..heroSection50()` (homepage uses `heroSection1()` because `heroSection49()` has static demo links)
+- `navbar.php` - `navBarStyle2()` + `navBar2()` (homepage dependency navbar)
+- `cardItems.php` - `cardItemStyle()` + `cardItem()` (feature/catalog cards)
+- `fab.php` - `fab()` (floating Get Started button)
+
+Required CDN assets for these widgets are loaded from `system_files/libraries/cssd.php` and `system_files/libraries/jsd.php`: Bootstrap 5, Unicons, Animate.css, plus existing Tailwind/Font Awesome/SweetAlert assets.
 ## 📐 Building Your App
 
 ### 1. Functional Navigation

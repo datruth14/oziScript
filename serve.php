@@ -10,5 +10,11 @@ if ($path !== '/' && is_file(__DIR__ . $path)) {
     return false;
 }
 
+// PHP's built-in server may rewrite SCRIPT_NAME when a URL matches a directory
+// (e.g. /components -> /components/index.php). Normalize so routing sees the
+// original request path.
+$_SERVER['SCRIPT_NAME'] = '/index.php';
+$_SERVER['PHP_SELF'] = '/index.php';
+
 chdir(__DIR__);
 require __DIR__ . '/index.php';

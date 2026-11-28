@@ -27,10 +27,14 @@ done
 
 HOME_BODY=$(curl -sf "http://localhost:$PORT/")
 UPDATES_BODY=$(curl -sf "http://localhost:$PORT/updates")
+DOCS_BODY=$(curl -sf "http://localhost:$PORT/docs")
+COMPONENTS_BODY=$(curl -sf "http://localhost:$PORT/components")
 PING_BODY=$(curl -sf "http://localhost:$PORT/api/ping")
 
-[[ "$HOME_BODY" == *'Fresh from the GitHub-connected build'* ]]
+[[ "$HOME_BODY" == *'Learn once, build anywhere.'* ]]
 [[ "$UPDATES_BODY" == *"What's new in oziScript"* ]]
+[[ "$DOCS_BODY" == *'Learn oziScript'* ]]
+[[ "$COMPONENTS_BODY" == *'Components &amp; widgets'* || "$COMPONENTS_BODY" == *'Components & widgets'* ]]
 [[ "$PING_BODY" == *'"status":"ok"'* ]]
 
 echo "route smoke OK"

@@ -92,7 +92,7 @@ function ozi_app_config(?string $key = null, mixed $default = null): mixed
             // to render screens bare again. The brand + links are the single
             // source of navigation for the whole app.
             'sidebar' => [
-                'enabled' => true,
+                'enabled' => false,
                 'brand'   => '<i class="fas fa-bolt mr-1"></i>oziScript',
                 'links'   => [
                     '<i class="fas fa-gauge-high w-5 text-center"></i> Dashboard'    => linkTo('dashboard'),
