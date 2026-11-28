@@ -18,19 +18,27 @@ if (!function_exists('ozi_release_snapshot')) {
     {
         return [
             'date' => '28 Nov 2026',
-            'commit' => 'fe3f948',
+            'commit' => '1b3ab36',
             'coverage' => '91.06%',
             'tests' => 33,
             'assertions' => 96,
             'links' => [
                 'repository' => 'https://github.com/datruth14/oziScript',
                 'workflow' => 'https://github.com/datruth14/oziScript/actions/workflows/ci.yml',
-                'commit' => 'https://github.com/datruth14/oziScript/commit/fe3f948',
-                'compare' => 'https://github.com/datruth14/oziScript/compare/88d9760...fe3f948',
+                'commit' => 'https://github.com/datruth14/oziScript/commit/1b3ab36',
+                'compare' => 'https://github.com/datruth14/oziScript/compare/88d9760...1b3ab36',
                 'release_notes' => 'https://github.com/datruth14/oziScript/blob/master/docs/release-checklist.md',
                 'device_validation' => 'https://github.com/datruth14/oziScript/blob/master/docs/native-build-validation.md',
             ],
             'changes' => [
+                [
+                    'icon' => 'fas fa-puzzle-piece',
+                    'label' => 'Website',
+                    'title' => 'Docs-style site, powered by widgets',
+                    'body' => 'The framework site and Vercel docs portal now use a React Native.dev-style shell with real oziDependency widgets in PHP and matching React ports for deployment.',
+                    'href' => 'https://github.com/datruth14/ozi_script_website',
+                    'link' => 'See the website repository',
+                ],
                 [
                     'icon' => 'fas fa-layer-group',
                     'label' => 'Architecture',
