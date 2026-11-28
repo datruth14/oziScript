@@ -14,9 +14,13 @@ vendor/
 .DS_Store
 Thumbs.db
 
-# Logs & temp
+# Logs, cache & temp
 *.log
 *.tmp
+system_files/logs/
+system_files/cache/
+build/
+.phpunit.result.cache
 
 # Composer
 composer.phar

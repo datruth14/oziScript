@@ -14,6 +14,10 @@
 - 🚀 **Native Device Bridge**: One JS API (`OziDevice`) across Web, PWA, Electron, Capacitor, and native Android WebView.
 - 📡 **JSON API Layer**: Expose your cores as raw JSON endpoints (`/api/...`) for native apps and scripts.
 - 🏗️ **Real Native Builds**: `php ozi build apk/ios` actually scaffolds Android/iOS targets, plus Electron for desktop.
+- 🧱 **Large-App Ready**: PSR-4 namespaces (`Ozi\`), a service container and global accessors; existing `ozi_db_*()` calls remain compatibility shims.
+- 🔐 **Built-In Security**: Auth/roles, CSRF and rate limiting are first-class helpers for `/bk/*` and `/api/*`.
+- 🧾 **Operational Basics**: DB transactions with migration rollback, structured logs with request IDs, JSON error envelopes and cache-backed sessions.
+- ✅ **Tested**: Dependency-free smoke tests plus PHPUnit tests on in-memory SQLite with a CI coverage gate.
 - 🎨 **Premium UI Kit**: Standardized, modern widgets (gradient heroes, glass nav) styled with **Tailwind CSS** out of the box - no build step, no npm.
 
 ---
@@ -78,12 +82,16 @@ use `php ozi audit` to verify integrity.
 - **Delete**: `php ozi delete_bk_request <name>`
 
 ### Build for Other Platforms
+- `php ozi build check [platform] [device-id]` (tools/config pre-flight + real-device checklist)
 - `php ozi build apk https://yoursite.com` (Android WebView app, no npm needed)
 - `php ozi build ios https://yoursite.com` (Capacitor scaffold, needs macOS/Xcode)
 - `php ozi build android https://yoursite.com` (Capacitor scaffold)
 - `php ozi build mac|windows|linux https://yoursite.com` (Electron)
 
 Identity, package id and version for every build come from `system_files/config/app.php`.
+
+See [docs/native-build-validation.md](docs/native-build-validation.md) for the
+mandatory physical-device sign-off before a release.
 
 ### Audit Dependencies
 - `php ozi audit` (checks installed widgets/plugins against `system_files/deps.sha256.json`)
@@ -224,7 +232,45 @@ A different core simply names a different screen:
 | `cores/payment_handler.php`      | `ozi_core_require_screen('checkout')` | `/checkout` |
 | `cores/report_handler.php`       | `ozi_core_require_screen('admin', 'dashboard')` | both screens |
 
-### 6. Database (one file: `database.sql`)
+### 6. Services, auth and security
+
+New namespaced code lives in `src/` and is loaded through a dependency-free
+PSR-4 loader (`Ozi\` → `src/`). Composer uses the same mapping. Cores can keep
+using globals, or call services through the container:
+
+```php
+$auth = ozi_service('auth');              // Ozi\Auth\Auth
+$db   = ozi_service('db');                // lazy OziDbStore wrapper
+ozi_log('info', 'order created', ['id' => $id]);
+```
+
+`ozi_db_*()` remains auto-loaded as a compatibility shim, so older cores and
+ToApp-style apps keep working unchanged.
+
+Auth, roles, CSRF and rate limiting are available everywhere:
+
+```php
+ozi_auth()->login(['id' => 12], ['editor']);
+ozi_auth()->requireRole('editor');
+$token = ozi_csrf_token();                // include as csrf_token in POSTs
+echo ozi_csrf_field();                    // hidden field for normal forms
+```
+
+`/bk/*` and `/api/*` requests are rate-limited by IP and verify `csrf_token` on
+POST/PUT/PATCH/DELETE by default. CLI calls are exempt. Configure with
+`CSRF_ENABLED`, `RATE_LIMIT_ENABLED`, `RATE_LIMIT_MAX` and `RATE_LIMIT_WINDOW`
+in `.env`. Errors from these paths use a consistent envelope with `status`,
+`message`, `code`, `request` (when applicable) and `request_id`.
+
+Sessions use a shared file path by default. For multi-instance deployments:
+
+```dotenv
+SESSION_DRIVER=redis
+REDIS_HOST=redis.internal
+REDIS_PORT=6379
+```
+
+### 7. Database (one file: `database.sql`)
 
 Every app ships with exactly **one** database file: `database.sql`.
 
@@ -248,6 +294,16 @@ Raw prepared SQL is available too:
 ```php
 $rows     = ozi_db_query('SELECT * FROM todos WHERE done = ?', [0]);
 $affected = ozi_db_exec('UPDATE todos SET done = ? WHERE id = ?', [1, $id]);
+```
+
+Multi-step writes can use a transaction with automatic rollback:
+
+```php
+$id = ozi_db_transaction(function ($db) {
+    $id = $db->insert('todos', ['text' => 'Buy milk', 'done' => 0]);
+    $db->insert('app_settings', ['key' => 'last_todo', 'value' => (string) $id]);
+    return $id;
+});
 ```
 
 `$conn` and `$db` are lazy aliases too, so `$conn->query($sql, $params)` works.
@@ -290,7 +346,7 @@ The same `ozi_db_*` calls keep working, so you do not rewrite your cores.
 The default SQLite driver requires `pdo_sqlite`; if it is missing you get a
 clear error telling you to enable it or switch to MySQL.
 
-### 7. Environment and secrets
+### 8. Environment and secrets
 
 Defaults stay in `system_files/config/app.php` and
 `system_files/config/db_config.php`. Copy `.env.example` to `.env` for local or
@@ -315,7 +371,7 @@ API_ALLOWED_ORIGINS=https://myapp.example.com,https://admin.example.com
 `DB_FILE` also accepts `:memory:` for tests. Relative paths resolve from the
 project root.
 
-### 8. Migrations
+### 9. Migrations
 
 `database.sql` remains the only shipped database. For changes after launch,
 add a versioned file in `system_files/migrations/` and apply it:
@@ -325,9 +381,11 @@ php ozi db migrate
 php ozi db status
 ```
 
-Applied versions are tracked in `ozi_migrations`, so re-running is safe.
+Return `['up' => ..., 'down' => ...]` from a migration to make it reversible,
+then undo one version with `php ozi db rollback <version>`. Applied versions are
+tracked in `ozi_migrations`, so re-running is safe.
 
-### 9. Hardening for production
+### 10. Hardening for production
 
 - Cores stay in `/cores`. Apache is protected by `cores/.htaccess`. On Nginx
   add this to your server block:
@@ -338,21 +396,30 @@ Applied versions are tracked in `ozi_migrations`, so re-running is safe.
   `API_ALLOWED_ORIGINS`; use `*` only for genuinely public APIs.
 - Never commit `.env`. Keep database credentials out of tracked PHP files.
 
-### 10. Tests and CI
+### 11. Tests and CI
 
 ```bash
-php tests/run.php     # lint + DB helper tests (in-memory SQLite)
-bash tests/smoke.sh   # HTTP smoke test on port 3999
+composer install
+php tests/run.php                                  # lint + smoke tests; SQLite when available
+vendor/bin/phpunit --coverage-clover=build/coverage/clover.xml
+php tests/check_coverage.php build/coverage/clover.xml 80
+bash tests/smoke.sh                                # HTTP smoke test on port 3999
+php ozi build check apk <device-id>                # native pre-flight + device checklist
 ```
 
-GitHub Actions runs both on every push and pull request (PHP 8.3 +
-`pdo_sqlite`).
+GitHub Actions runs all of these on every push and pull request (PHP 8.3,
+`pdo_sqlite` and PCOV). PHPUnit tests cover each `src/` service (container,
+auth, CSRF, rate limiter, logger, sessions, DB facade) and the core dispatcher
+against an in-memory SQLite database. CI fails if `src/` line coverage drops
+below 80%. Native builds are checked for tools/config in CI; physical-device
+validation is a documented manual release gate in
+[docs/native-build-validation.md](docs/native-build-validation.md).
 
 The DB helper tests will run fully in CI; this sandbox still has no
 `pdo_sqlite`, so real SQLite calls can’t execute here. `tests/run.php` prints
-that note and skips the DB assertions cleanly when the extension is missing.
+that note and skips only the DB assertions when the extension is missing.
 
-### 11. JSON API for Native Apps
+### 12. JSON API for Native Apps
 Cores are also reusable as raw JSON endpoints reachable by your native screen, AJAX, or any script:
 ```php
 // cores/api/status.php
@@ -375,13 +442,16 @@ curl https://yoursite.com/api/status
 - `cores/api/`: JSON API endpoint cores (`/api/<name>`, `/api/db_status`).
 - `database.sql`: The one default database (SQLite file).
 - `.env.example`: Template for local secrets; copy to gitignored `.env`.
+- `src/`: Namespaced PSR-4 services (`Ozi\Container`, `Ozi\Auth`, `Ozi\Security`, `Ozi\Log`, `Ozi\Session`, `Ozi\Database`).
 - `system_files/`: Framework libraries, config, plugins and installed widgets — no app backend.
-- `system_files/config/app.php`: Single app config (name, version, package id, build URL).
+- `system_files/config/app.php`: Single app config (name, version, package id, build URL, security/logging).
 - `system_files/config/db_config.php`: The only DB config/switch + auto-loaded `ozi_db_*` helpers.
 - `system_files/config/env.php`: Dependency-free `.env` loader.
 - `system_files/migrations/`: Optional versioned DB migrations.
-- `tests/`: Lint, DB helper and HTTP smoke tests.
-- `.github/workflows/ci.yml`: CI for lint + smoke tests.
+- `tests/`: Lint, smoke, PHPUnit unit tests and the coverage gate.
+- `phpunit.xml.dist`: PHPUnit config with `src/` coverage.
+- `docs/native-build-validation.md`: Physical-device release checklist.
+- `.github/workflows/ci.yml`: CI for lint, SQLite tests, coverage gate and smoke tests.
 - `system_files/libraries/api.php`: JSON API layer (`api_response`, `api_input`, `ApiDispatch`).
 - `system_files/libraries/device_bridge.php`: `OziDevice` platform bridge.
 - `system_files/deps.sha256.json`: Integrity manifest for installed widgets/plugins.

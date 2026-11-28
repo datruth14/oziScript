@@ -164,6 +164,10 @@ if (!function_exists('ozi_bk_dispatch')) {
             $input  = function_exists('api_input') ? (array) api_input() : [];
             $merged = array_merge($params, $input);
 
+            if (function_exists('ozi_enforce_security')) {
+                ozi_enforce_security('bk:' . $name, (string) ($merged['csrf_token'] ?? ''));
+            }
+
             // Screen-scoped cores read this in ozi_core_require_screen().
             $GLOBALS['ozi_bk_token'] = (string) ($merged['bk_token'] ?? '');
 
@@ -174,20 +178,33 @@ if (!function_exists('ozi_bk_dispatch')) {
                 ob_end_clean();
             }
 
-            // Do not leak internal exception messages to the client.
-            error_log('[oziScript] backend request "' . $name . '" failed: ' . $e->getMessage());
+            // Log the full exception, but do not leak it to the client.
+            $context = [
+                'request'   => $name,
+                'exception' => get_class($e),
+                'message'   => $e->getMessage(),
+            ];
+            if (function_exists('ozi_log')) {
+                ozi_log('error', 'Backend request failed', $context);
+            } else {
+                error_log('[oziScript] backend request "' . $name . '" failed: ' . $e->getMessage());
+            }
+
             $notFound = ($e instanceof RuntimeException && str_starts_with($e->getMessage(), 'Backend request'));
             $status   = $notFound ? 404 : 500;
             $message  = $notFound ? 'Backend request not found' : 'Backend request failed';
+            $code     = $notFound ? 'not_found' : 'backend_error';
 
             if (function_exists('api_error')) {
-                api_error($message, $status, ['request' => $name]);
+                api_error($message, $status, ['request' => $name, 'code' => $code]);
             }
             http_response_code($status);
             echo json_encode([
-                'status'  => 'error',
-                'message' => $message,
-                'request' => $name,
+                'status'     => 'error',
+                'message'    => $message,
+                'code'       => $code,
+                'request'    => $name,
+                'request_id' => function_exists('ozi_request_id') ? ozi_request_id() : '',
             ]);
             exit;
         }

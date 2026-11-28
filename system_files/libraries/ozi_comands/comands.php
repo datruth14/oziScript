@@ -3,6 +3,142 @@
 //all functions needed to do the lifting::::::::::::::::
 require "functions.php";
 
+if (!function_exists('ozi_build_check_tool')) {
+    function ozi_build_check_tool(string $command): bool
+    {
+        $found = PHP_OS_FAMILY === 'Windows'
+            ? shell_exec('where ' . escapeshellarg($command) . ' 2>NUL')
+            : shell_exec('command -v ' . escapeshellarg($command) . ' 2>/dev/null');
+
+        return is_string($found) && trim($found) !== '';
+    }
+}
+
+if (!function_exists('ozi_build_check_device')) {
+    /**
+     * Best-effort physical-device check. Returns null when no automatic check
+     * is available; the manual checklist is always printed by ozi_build_check().
+     */
+    function ozi_build_check_device(string $platform, string $deviceId): ?bool
+    {
+        if ($deviceId === '') {
+            return null;
+        }
+
+        if (in_array($platform, ['apk', 'android'], true) && ozi_build_check_tool('adb')) {
+            $output = (string) shell_exec('adb devices 2>/dev/null');
+            foreach (preg_split('/\R/', $output) ?: [] as $line) {
+                if (!preg_match('/^(\S+)\s+device$/', trim($line), $matches)) {
+                    continue;
+                }
+                if ($matches[1] === $deviceId) {
+                    // adb emulators use emulator-<port>; require a physical device.
+                    return !str_starts_with($deviceId, 'emulator-');
+                }
+            }
+
+            return false;
+        }
+
+        if ($platform === 'ios' && ozi_build_check_tool('xcrun')) {
+            $output = (string) shell_exec('xcrun xctrace list devices 2>&1');
+            return str_contains($output, $deviceId);
+        }
+
+        return null;
+    }
+}
+
+if (!function_exists('ozi_build_check')) {
+    /**
+     * Pre-flight checks for native builds plus the mandatory real-device
+     * validation checklist. Never claims a build is release-ready on its own.
+     */
+    function ozi_build_check(string $platform = 'all', string $deviceId = ''): int
+    {
+        $platform = strtolower($platform);
+        $config   = function_exists('ozi_app_config') ? ozi_app_config() : [];
+        $failures = 0;
+
+        echo "OziScript native build check\n";
+        echo "app:        " . ($config['name'] ?? 'unknown') . "\n";
+        echo "version:    " . ($config['version'] ?? 'unknown')
+            . ' (' . ($config['version_code'] ?? '?') . ")\n";
+        echo "package:    " . ($config['package_id'] ?? 'unknown') . "\n";
+        echo "server URL: " . ($config['server_url'] ?? 'unknown') . "\n\n";
+
+        if (empty($config['package_id']) || empty($config['version'])) {
+            echo "FAIL app identity is incomplete; check system_files/config/app.php.\n";
+            $failures++;
+        }
+
+        $serverUrl = (string) ($config['server_url'] ?? '');
+        if ($serverUrl === '' || filter_var($serverUrl, FILTER_VALIDATE_URL) === false) {
+            echo "FAIL server_url must be an absolute URL.\n";
+            $failures++;
+        } elseif (str_starts_with($serverUrl, 'http://') && ($config['allow_http'] ?? true) === false) {
+            echo "FAIL server_url uses http but allow_http is false.\n";
+            $failures++;
+        }
+
+        $toolsets = [
+            'apk'     => ['java', 'javac', 'adb'],
+            'android' => ['node', 'npm', 'adb'],
+            'ios'     => ['xcodebuild', 'pod', 'xcrun'],
+            'mac'     => ['node', 'npm'],
+            'windows' => ['node', 'npm'],
+            'linux'   => ['node', 'npm'],
+        ];
+
+        $targets = $platform === 'all' ? array_keys($toolsets) : [$platform];
+        foreach ($targets as $target) {
+            if (!isset($toolsets[$target])) {
+                echo "FAIL unsupported build target '$target'.\n";
+                $failures++;
+                continue;
+            }
+
+            echo "[$target]\n";
+            foreach ($toolsets[$target] as $tool) {
+                $ok = ozi_build_check_tool($tool);
+                echo '  ' . ($ok ? 'OK   ' : 'MISS ') . $tool . "\n";
+                if (!$ok) {
+                    $failures++;
+                }
+            }
+
+            if ($target === 'ios' && PHP_OS_FAMILY !== 'Darwin') {
+                echo "  MISS iOS builds require macOS with Xcode.\n";
+                $failures++;
+            }
+
+            $device = ozi_build_check_device($target, $deviceId);
+            if ($device === true) {
+                echo "  OK   physical device $deviceId detected\n";
+            } elseif ($device === false) {
+                echo "  FAIL physical device $deviceId was not found (emulators do not count).\n";
+                $failures++;
+            } else {
+                echo "  NOTE automatic physical-device detection unavailable; complete the checklist below.\n";
+            }
+        }
+
+        echo "\nReal-device validation checklist (required before release):\n";
+        echo "  [ ] Install the build on a physical phone/tablet/desktop, not only an emulator.\n";
+        echo "  [ ] Confirm the app loads the configured server_url over HTTPS.\n";
+        echo "  [ ] Exercise login/roles, CSRF-protected writes and rate-limit responses.\n";
+        echo "  [ ] Exercise every OziDevice bridge feature your app uses.\n";
+        echo "  [ ] Test offline/PWA fallback, then restore connectivity and sync data.\n";
+        echo "  [ ] Check logs for structured errors and confirm no secrets in responses.\n\n";
+
+        echo $failures === 0
+            ? "Tool checks passed. Device checklist still requires human sign-off.\n"
+            : "$failures build check(s) failed. Fix them before packaging.\n";
+
+        return $failures === 0 ? 0 : 1;
+    }
+}
+
 $commands = [
     // Starting a new server, default is port 3000.
     // serve.php gives the built-in server the same pretty-URL rewriting that
@@ -243,8 +379,8 @@ $commands = [
         delete_bk_request($argv[2]);
     },
 
-    // Database maintenance: php ozi db migrate | status
-    'db' => function ($action = null) {
+    // Database maintenance: php ozi db migrate | rollback | status
+    'db' => function ($action = null, $version = null) {
         global $argv;
 
         if (php_sapi_name() !== 'cli') {
@@ -254,17 +390,19 @@ $commands = [
 
         $action = strtolower((string) $action);
 
-        if ($action !== 'migrate' && $action !== 'status') {
+        if (!in_array($action, ['migrate', 'rollback', 'status'], true)) {
             echo "Usage:\n";
             echo "  php ozi db migrate\n";
+            echo "  php ozi db rollback <version>\n";
             echo "  php ozi db status\n";
             return;
         }
 
+        $directory = dirname(__DIR__, 3) . DIRECTORY_SEPARATOR
+            . 'system_files' . DIRECTORY_SEPARATOR . 'migrations';
+
         try {
             if ($action === 'migrate') {
-                $directory = dirname(__DIR__, 3) . DIRECTORY_SEPARATOR
-                    . 'system_files' . DIRECTORY_SEPARATOR . 'migrations';
                 $migrations = function_exists('ozi_db_migration_files')
                     ? ozi_db_migration_files($directory)
                     : [];
@@ -273,6 +411,17 @@ $commands = [
                     echo "{$result['version']}: {$result['status']}\n";
                 }
                 echo "Baseline schema is in database.sql.\n";
+                return;
+            }
+
+            if ($action === 'rollback') {
+                if (empty($version)) {
+                    echo "Usage: php ozi db rollback <version>\n";
+                    return;
+                }
+
+                $ok = ozi_db_rollback((string) $version, $directory);
+                echo $ok ? "Rolled back $version.\n" : "Version $version was not applied.\n";
                 return;
             }
 
@@ -302,6 +451,7 @@ $commands = [
 
         if (count($args) < 3 || $args[1] !== 'build') {
             echo "Usage:\n";
+            echo "  php ozi build check [platform] [device-id]\n";
             echo "  php ozi build apk [url]\n";
             echo "  php ozi build ios [url]\n";
             echo "  php ozi build android [url] (via Capacitor)\n";
@@ -312,6 +462,10 @@ $commands = [
         }
 
         $platform = strtolower($args[2]);
+
+        if ($platform === 'check') {
+            exit(ozi_build_check($args[3] ?? 'all', $args[4] ?? ''));
+        }
 
         if (!in_array($platform, ['apk', 'ios', 'android', 'mac', 'windows', 'linux'])) {
             echo "Unsupported platform: $platform\n";

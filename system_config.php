@@ -1,15 +1,15 @@
 <?php
+// Environment and autoloading must be ready before sessions or services boot.
+require "system_files/config/env.php";
+require "system_files/libraries/autoload.php";
+
 /*starting a session, this allows you to store data in $_SESSION['data'] in any of your components*/
-if (php_sapi_name() !== 'cli' && session_status() === PHP_SESSION_NONE) {
-    // Some local PHP installs point at a session directory that does not exist.
-    // Fall back to the system temp directory so sessions (and screen tokens)
-    // work out of the box for new users.
-    $sessionPath = session_save_path();
-    if ($sessionPath === '' || !is_dir($sessionPath) || !is_writable($sessionPath)) {
-        session_save_path(sys_get_temp_dir());
-    }
-    @session_start();
-}
+Ozi\Session\Session::boot([
+    'driver' => function_exists('ozi_env') ? (string) ozi_env('SESSION_DRIVER', 'file') : 'file',
+    'path'   => function_exists('ozi_env') ? (string) ozi_env('SESSION_PATH', sys_get_temp_dir()) : sys_get_temp_dir(),
+    'host'   => function_exists('ozi_env') ? (string) ozi_env('REDIS_HOST', '127.0.0.1') : '127.0.0.1',
+    'port'   => function_exists('ozi_env') ? (int) ozi_env('REDIS_PORT', 6379) : 6379,
+]);
 
 // Marks cores as framework-loaded. A direct hit on /cores/<file>.php never
 // boots index.php, so this constant is absent and the core guard exits.
@@ -53,11 +53,11 @@ $files = [
     'libraries' => [
         /*=======  GETTING LIBRARIES FILES ....  ============*/
 
-        //calling optional .env loader (secrets are never committed)
-        require "system_files/config/env.php",
-
         //calling app config (single source of truth for builds/bridge) 
         require "system_files/config/app.php",
+
+        //calling global service accessors (container, auth, CSRF, logging)
+        require "system_files/libraries/services.php",
         //calling app router Lib
         require "system_files/libraries/router.php",
         //calling the JSON API Layer

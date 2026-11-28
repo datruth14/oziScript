@@ -15,10 +15,22 @@ jobs:
         with:
           php-version: '8.3'
           extensions: pdo_sqlite, sqlite3, mbstring
-          coverage: none
+          coverage: pcov
+          ini-values: pcov.enabled=1
+
+      - name: Install dev tools
+        run: composer install --no-interaction --prefer-dist --no-progress
 
       - name: Lint and helper tests
         run: php tests/run.php
+
+      - name: PHPUnit tests with coverage
+        run: vendor/bin/phpunit --coverage-clover=build/coverage/clover.xml --coverage-text
+
+      - name: Enforce coverage gate
+        env:
+          COVERAGE_MIN: '80'
+        run: php tests/check_coverage.php build/coverage/clover.xml
 
       - name: HTTP route smoke test
         run: bash tests/smoke.sh

@@ -440,6 +440,40 @@ SQL;
             return array_values(array_map('current', $rows));
         }
 
+        /**
+         * Run a callback inside a transaction with automatic rollback.
+         */
+        public function transaction(callable $callback): mixed
+        {
+            if ($this->mode === 'pdo') {
+                $this->pdo->beginTransaction();
+
+                try {
+                    $result = $callback($this);
+                    $this->pdo->commit();
+
+                    return $result;
+                } catch (Throwable $e) {
+                    if ($this->pdo->inTransaction()) {
+                        $this->pdo->rollBack();
+                    }
+                    throw $e;
+                }
+            }
+
+            $this->mysqli->begin_transaction();
+
+            try {
+                $result = $callback($this);
+                $this->mysqli->commit();
+
+                return $result;
+            } catch (Throwable $e) {
+                $this->mysqli->rollback();
+                throw $e;
+            }
+        }
+
         public function info(): array
         {
             return [
@@ -563,12 +597,31 @@ if (!function_exists('ozi_db_last_id')) {
     }
 }
 
+if (!function_exists('ozi_db_transaction')) {
+    function ozi_db_transaction(callable $callback): mixed
+    {
+        return ozi_db()->transaction($callback);
+    }
+}
+
+if (!function_exists('ozi_db_run_sql_string')) {
+    function ozi_db_run_sql_string(OziDbStore $db, string $sql): void
+    {
+        foreach (explode(';', $sql) as $statement) {
+            $statement = trim($statement);
+            if ($statement !== '') {
+                $db->exec($statement);
+            }
+        }
+    }
+}
+
 if (!function_exists('ozi_db_migration_files')) {
     /**
      * Load versioned migration files from a directory.
      *
-     * Each file is named <version>.php and may either perform work directly
-     * using the injected $db, or return a SQL string.
+     * A file may perform work directly with $db, return a SQL string, or
+     * return ['up' => ..., 'down' => ...] for reversible migrations.
      */
     function ozi_db_migration_files(string $directory): array
     {
@@ -582,13 +635,18 @@ if (!function_exists('ozi_db_migration_files')) {
             $migrations[$version] = static function (OziDbStore $db) use ($file): void {
                 $result = require $file;
 
-                if (is_string($result) && trim($result) !== '') {
-                    foreach (explode(';', $result) as $sql) {
-                        $sql = trim($sql);
-                        if ($sql !== '') {
-                            $db->exec($sql);
-                        }
+                if (is_array($result)) {
+                    $up = $result['up'] ?? null;
+                    if (is_callable($up)) {
+                        $up($db);
+                    } elseif (is_string($up)) {
+                        ozi_db_run_sql_string($db, $up);
                     }
+                    return;
+                }
+
+                if (is_string($result)) {
+                    ozi_db_run_sql_string($db, $result);
                 }
             };
         }
@@ -637,13 +695,8 @@ if (!function_exists('ozi_db_migrate')) {
 
             if (is_callable($migration)) {
                 $migration($db);
-            } elseif (is_string($migration) && trim($migration) !== '') {
-                foreach (explode(';', $migration) as $sql) {
-                    $sql = trim($sql);
-                    if ($sql !== '') {
-                        $db->exec($sql);
-                    }
-                }
+            } elseif (is_string($migration)) {
+                ozi_db_run_sql_string($db, $migration);
             }
 
             $db->exec('INSERT INTO ozi_migrations (version) VALUES (?)', [$version]);
@@ -652,6 +705,48 @@ if (!function_exists('ozi_db_migrate')) {
         }
 
         return $report;
+    }
+}
+
+if (!function_exists('ozi_db_rollback')) {
+    /**
+     * Roll back one applied migration using its 'down' step.
+     */
+    function ozi_db_rollback(string $version, string $directory): bool
+    {
+        if (preg_match('/^[a-zA-Z0-9_.\-]+$/', $version) !== 1) {
+            throw new InvalidArgumentException('Invalid migration version.');
+        }
+
+        if ($version === '1') {
+            throw new RuntimeException('The baseline migration cannot be rolled back.');
+        }
+
+        $db   = ozi_db();
+        $rows = $db->query('SELECT version FROM ozi_migrations WHERE version = ?', [$version]);
+        if ($rows === []) {
+            return false;
+        }
+
+        $file = rtrim($directory, '/\\') . DIRECTORY_SEPARATOR . $version . '.php';
+        if (!is_file($file)) {
+            throw new RuntimeException("No migration file found for '$version'.");
+        }
+
+        $result = require $file;
+        $down   = is_array($result) ? ($result['down'] ?? null) : null;
+
+        if (is_callable($down)) {
+            $down($db);
+        } elseif (is_string($down)) {
+            ozi_db_run_sql_string($db, $down);
+        } else {
+            throw new RuntimeException("Migration '$version' has no down step.");
+        }
+
+        $db->exec('DELETE FROM ozi_migrations WHERE version = ?', [$version]);
+
+        return true;
     }
 }
 

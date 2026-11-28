@@ -51,7 +51,18 @@ function api_response(mixed $data = [], int $status = 200): void
  */
 function api_error(string $message, int $status = 400, array $extra = []): void
 {
-    api_response(array_merge(['status' => 'error', 'message' => $message], $extra), $status);
+    $error = array_merge([
+        'status'    => 'error',
+        'message'   => $message,
+        'code'      => 'api_error',
+        'request_id' => function_exists('ozi_request_id') ? ozi_request_id() : '',
+    ], $extra);
+
+    if (function_exists('ozi_log') && $status >= 500) {
+        ozi_log('error', $message, ['status' => $status, 'code' => $error['code']]);
+    }
+
+    api_response($error, $status);
 }
 
 /**
@@ -117,6 +128,10 @@ function ApiDispatch(): void
     $clean = preg_replace('/[^a-zA-Z0-9_\-]/', '', $endpoint);
     if ($clean === '' || $clean !== $endpoint) {
         api_error('Invalid endpoint', 400);
+    }
+
+    if (function_exists('ozi_enforce_security')) {
+        ozi_enforce_security('api:' . $clean);
     }
 
     // Backend endpoints are cores. The system_files path is only checked as

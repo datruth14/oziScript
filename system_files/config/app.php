@@ -19,6 +19,10 @@ function ozi_app_config(?string $key = null, mixed $default = null): mixed
             ? []
             : array_values(array_filter(array_map('trim', explode(',', $originsEnv))));
 
+        $envValue = static fn (string $key, string $default): string => function_exists('ozi_env')
+            ? (string) ozi_env($key, $default)
+            : $default;
+
         $config = [
             // Application identity (used for native package ids and PWA)
             'name'       => 'oziScript App',
@@ -54,6 +58,22 @@ function ozi_app_config(?string $key = null, mixed $default = null): mixed
                 'storage'      => true,
                 'external'     => true,
                 'network'      => true,
+            ],
+
+            // Security switches. CSRF is verified for /bk/* and /api/* POSTs.
+            'security' => [
+                'csrf' => strtolower($envValue('CSRF_ENABLED', 'true')) !== 'false',
+                'rate_limit' => [
+                    'enabled' => strtolower($envValue('RATE_LIMIT_ENABLED', 'true')) !== 'false',
+                    'max'     => (int) $envValue('RATE_LIMIT_MAX', '120'),
+                    'window'  => (int) $envValue('RATE_LIMIT_WINDOW', '60'),
+                ],
+            ],
+
+            // Structured logging. file = null uses system_files/logs/app.log.
+            'logging' => [
+                'level' => strtolower($envValue('LOG_LEVEL', 'debug')),
+                'file'  => $envValue('LOG_FILE', '') ?: null,
             ],
 
             // API namespace used by the ApiRouter. Change with care.
