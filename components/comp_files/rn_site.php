@@ -118,6 +118,7 @@ if (!function_exists('rn_docs_sidebar')) {
         $sections = [
             'Getting started' => [
                 ['label' => 'Introduction', 'href' => linkTo('docs'), 'key' => 'docs'],
+                ['label' => 'Installation', 'href' => linkTo('docs') . '#installation', 'key' => 'installation'],
                 ['label' => 'Architecture', 'href' => linkTo('architecture'), 'key' => 'architecture'],
                 ['label' => 'Contributing', 'href' => linkTo('contributing'), 'key' => 'contributing'],
             ],

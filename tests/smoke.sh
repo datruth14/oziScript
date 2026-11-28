@@ -36,6 +36,10 @@ PING_BODY=$(curl -sf "http://localhost:$PORT/api/ping")
 [[ "$HOME_BODY" == *'data-ozi-code-tab="1"'* ]]
 [[ "$UPDATES_BODY" == *"What's new in oziScript"* ]]
 [[ "$DOCS_BODY" == *'Learn oziScript'* ]]
+[[ "$DOCS_BODY" == *'id="installation"'* ]]
+[[ "$DOCS_BODY" == *'Installation guide'* ]]
+[[ "$DOCS_BODY" == *'composer create-project ozi/ozi_script projectName'* ]]
+[[ "$DOCS_BODY" == *'href="/docs#requirements"'* ]]
 [[ "$COMPONENTS_BODY" == *'Components &amp; widgets'* || "$COMPONENTS_BODY" == *'Components & widgets'* ]]
 [[ "$PING_BODY" == *'"status":"ok"'* ]]
 
