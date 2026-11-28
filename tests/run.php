@@ -74,6 +74,14 @@ ozi_test(
 // ---------------------------------------------------------------------------
 require $root . '/system_config.php';
 
+// Real SQLite tests need pdo_sqlite. CI installs it; some local sandboxes do not.
+$pdoDrivers = class_exists('PDO') ? PDO::getAvailableDrivers() : [];
+if (!in_array('sqlite', $pdoDrivers, true)) {
+    echo "NOTE: The DB helper tests will run fully in CI; this sandbox still has no pdo_sqlite, so real SQLite calls can’t execute here.\n";
+    echo "Skipping DB helper tests.\n";
+    exit($failures === 0 ? 0 : 1);
+}
+
 ozi_test('helpers autoloaded', function_exists('ozi_db_all') && function_exists('ozi_db_migrate'));
 ozi_test('core guard defined', defined('OZI_CORE_ALLOWED'));
 ozi_test('backend dispatcher present', is_callable('call_bk_request'));

@@ -348,6 +348,10 @@ bash tests/smoke.sh   # HTTP smoke test on port 3999
 GitHub Actions runs both on every push and pull request (PHP 8.3 +
 `pdo_sqlite`).
 
+The DB helper tests will run fully in CI; this sandbox still has no
+`pdo_sqlite`, so real SQLite calls can’t execute here. `tests/run.php` prints
+that note and skips the DB assertions cleanly when the extension is missing.
+
 ### 11. JSON API for Native Apps
 Cores are also reusable as raw JSON endpoints reachable by your native screen, AJAX, or any script:
 ```php

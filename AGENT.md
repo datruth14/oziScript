@@ -470,6 +470,11 @@ bash tests/smoke.sh for HTTP route checks. CI runs both on PHP 8.3 with
 pdo_sqlite. Keep tests dependency-free and never write test data to
 database.sql.
 
+The DB helper tests will run fully in CI; this sandbox still has no
+pdo_sqlite, so real SQLite calls can’t execute here. When the extension is
+missing, tests/run.php prints that note and skips DB assertions instead of
+fataling.
+
 ---
 
 ## Cross-Platform Development Rules
