@@ -49,7 +49,7 @@ heroSection1(
 
 <section class="bg-slate-950 px-4 py-20 text-white">
     <div class="mx-auto grid max-w-6xl items-center gap-10 lg:grid-cols-2">
-        <div>
+        <div class="min-w-0">
             <p class="text-sm font-bold uppercase tracking-wider text-indigo-300">Learn once, build anywhere</p>
             <h2 class="mt-3 text-3xl font-extrabold tracking-tight sm:text-4xl">Write PHP. Ship web, PWA and native experiences.</h2>
             <p class="mt-4 text-lg leading-relaxed text-slate-300">oziScript keeps UI in components, business logic in cores, and platform features behind the OziDevice bridge. Build with familiar PHP functions, then run the same app on web, PWA, Electron, Capacitor and native targets.</p>
@@ -58,7 +58,7 @@ heroSection1(
                 <a href="<?= rn_esc(linkTo('components')) ?>" class="inline-flex items-center rounded-xl border border-slate-700 px-5 py-3 text-sm font-semibold text-slate-100 no-underline transition hover:bg-slate-900">Explore components</a>
             </div>
         </div>
-        <div>
+        <div class="min-w-0 w-full max-w-full">
             <?php rn_code_tabs([
                 [
                     'label' => 'index.php',

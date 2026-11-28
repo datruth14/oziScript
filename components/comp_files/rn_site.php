@@ -196,11 +196,11 @@ if (!function_exists('rn_code_tabs')) {
             return;
         }
         ?>
-        <div id="<?= rn_esc($rootId) ?>" class="overflow-hidden rounded-2xl border border-slate-800 bg-slate-950 shadow-sm" data-ozi-code-tabs>
-            <div class="flex items-center justify-between border-b border-slate-800 bg-slate-900 px-3 py-2">
-                <div class="flex min-w-0 items-center gap-1 overflow-x-auto ozi-scrollbar">
+        <div id="<?= rn_esc($rootId) ?>" class="w-full min-w-0 max-w-full overflow-hidden rounded-2xl border border-slate-800 bg-slate-950 shadow-sm" data-ozi-code-tabs>
+            <div class="flex items-center justify-between gap-2 border-b border-slate-800 bg-slate-900 px-3 py-2">
+                <div class="flex min-w-0 flex-1 items-center gap-1 overflow-x-auto ozi-scrollbar">
                     <span class="mr-2 hidden text-[11px] font-semibold uppercase tracking-wider text-slate-400 sm:inline"><?= rn_esc($title) ?></span>
-                    <div class="flex" role="tablist" aria-label="<?= rn_esc($title) ?> code tabs">
+                    <div class="flex min-w-0 flex-1" role="tablist" aria-label="<?= rn_esc($title) ?> code tabs">
                         <?php foreach ($files as $index => $file): ?>
                             <button
                                 type="button"
@@ -213,7 +213,7 @@ if (!function_exists('rn_code_tabs')) {
                         <?php endforeach; ?>
                     </div>
                 </div>
-                <span class="ml-3 inline-flex flex-none items-center gap-1" aria-hidden="true">
+                <span class="ml-2 inline-flex flex-none items-center gap-1" aria-hidden="true">
                     <span class="h-2.5 w-2.5 rounded-full bg-red-400"></span>
                     <span class="h-2.5 w-2.5 rounded-full bg-amber-400"></span>
                     <span class="h-2.5 w-2.5 rounded-full bg-emerald-400"></span>
@@ -227,7 +227,7 @@ if (!function_exists('rn_code_tabs')) {
                     data-ozi-code-panel="<?= $index ?>"
                     <?= $index === 0 ? '' : 'hidden' ?>
                 >
-                    <pre class="ozi-scrollbar overflow-x-auto p-4 text-sm leading-relaxed text-slate-100"><code><?= rn_esc($file['code'] ?? '') ?></code></pre>
+                    <pre class="ozi-scrollbar max-w-full overflow-x-auto p-4 text-sm leading-relaxed text-slate-100"><code><?= rn_esc($file['code'] ?? '') ?></code></pre>
                     <?php if (!empty($file['language'])): ?>
                         <div class="border-t border-slate-800 px-4 py-2 text-[10px] font-semibold uppercase tracking-wider text-slate-400">
                             <?= rn_esc($file['language']) ?>
