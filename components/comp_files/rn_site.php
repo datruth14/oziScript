@@ -176,6 +176,102 @@ if (!function_exists('rn_code_block')) {
     }
 }
 
+if (!function_exists('rn_code_tabs')) {
+    /**
+     * Render an interactive, mobile-safe code card.
+     *
+     * @param array<int, array{label?: string, code?: string, language?: string}> $files
+     */
+    function rn_code_tabs(array $files, string $title = 'Example'): void
+    {
+        static $instance = 0;
+        static $scriptPrinted = false;
+
+        $instance++;
+        $rootId = 'ozi-code-tabs-' . $instance;
+        $files = array_values($files);
+
+        if ($files === []) {
+            rn_code_block('', $title);
+            return;
+        }
+        ?>
+        <div id="<?= rn_esc($rootId) ?>" class="overflow-hidden rounded-2xl border border-slate-800 bg-slate-950 shadow-sm" data-ozi-code-tabs>
+            <div class="flex items-center justify-between border-b border-slate-800 bg-slate-900 px-3 py-2">
+                <div class="flex min-w-0 items-center gap-1 overflow-x-auto ozi-scrollbar">
+                    <span class="mr-2 hidden text-[11px] font-semibold uppercase tracking-wider text-slate-400 sm:inline"><?= rn_esc($title) ?></span>
+                    <div class="flex" role="tablist" aria-label="<?= rn_esc($title) ?> code tabs">
+                        <?php foreach ($files as $index => $file): ?>
+                            <button
+                                type="button"
+                                role="tab"
+                                aria-selected="<?= $index === 0 ? 'true' : 'false' ?>"
+                                aria-controls="<?= rn_esc($rootId . '-panel-' . $index) ?>"
+                                data-ozi-code-tab="<?= $index ?>"
+                                class="whitespace-nowrap rounded-md px-3 py-1.5 text-xs font-semibold transition <?= $index === 0 ? 'bg-slate-800 text-white' : 'text-slate-400 hover:text-slate-200' ?>"
+                            ><?= rn_esc($file['label'] ?? ('File ' . ($index + 1))) ?></button>
+                        <?php endforeach; ?>
+                    </div>
+                </div>
+                <span class="ml-3 inline-flex flex-none items-center gap-1" aria-hidden="true">
+                    <span class="h-2.5 w-2.5 rounded-full bg-red-400"></span>
+                    <span class="h-2.5 w-2.5 rounded-full bg-amber-400"></span>
+                    <span class="h-2.5 w-2.5 rounded-full bg-emerald-400"></span>
+                </span>
+            </div>
+
+            <?php foreach ($files as $index => $file): ?>
+                <div
+                    id="<?= rn_esc($rootId . '-panel-' . $index) ?>"
+                    role="tabpanel"
+                    data-ozi-code-panel="<?= $index ?>"
+                    <?= $index === 0 ? '' : 'hidden' ?>
+                >
+                    <pre class="ozi-scrollbar overflow-x-auto p-4 text-sm leading-relaxed text-slate-100"><code><?= rn_esc($file['code'] ?? '') ?></code></pre>
+                    <?php if (!empty($file['language'])): ?>
+                        <div class="border-t border-slate-800 px-4 py-2 text-[10px] font-semibold uppercase tracking-wider text-slate-400">
+                            <?= rn_esc($file['language']) ?>
+                        </div>
+                    <?php endif; ?>
+                </div>
+            <?php endforeach; ?>
+        </div>
+        <?php if (!$scriptPrinted): ?>
+            <?php $scriptPrinted = true; ?>
+            <script>
+                (function () {
+                    if (window.__oziCodeTabsReady) return;
+                    window.__oziCodeTabsReady = true;
+
+                    document.addEventListener('click', function (event) {
+                        if (!(event.target instanceof Element)) return;
+                        var tab = event.target.closest('[data-ozi-code-tab]');
+                        if (!tab) return;
+
+                        var root = tab.closest('[data-ozi-code-tabs]');
+                        if (!root) return;
+
+                        var selected = tab.getAttribute('data-ozi-code-tab');
+
+                        root.querySelectorAll('[data-ozi-code-tab]').forEach(function (button) {
+                            var active = button === tab;
+                            button.classList.toggle('bg-slate-800', active);
+                            button.classList.toggle('text-white', active);
+                            button.classList.toggle('text-slate-400', !active);
+                            button.setAttribute('aria-selected', active ? 'true' : 'false');
+                        });
+
+                        root.querySelectorAll('[data-ozi-code-panel]').forEach(function (panel) {
+                            panel.hidden = panel.getAttribute('data-ozi-code-panel') !== selected;
+                        });
+                    });
+                })();
+            </script>
+        <?php endif; ?>
+        <?php
+    }
+}
+
 if (!function_exists('rn_footer')) {
     function rn_footer(): void
     {

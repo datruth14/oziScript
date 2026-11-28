@@ -32,6 +32,8 @@ COMPONENTS_BODY=$(curl -sf "http://localhost:$PORT/components")
 PING_BODY=$(curl -sf "http://localhost:$PORT/api/ping")
 
 [[ "$HOME_BODY" == *'Learn once, build anywhere.'* ]]
+[[ "$HOME_BODY" == *'data-ozi-code-tabs'* ]]
+[[ "$HOME_BODY" == *'data-ozi-code-tab="1"'* ]]
 [[ "$UPDATES_BODY" == *"What's new in oziScript"* ]]
 [[ "$DOCS_BODY" == *'Learn oziScript'* ]]
 [[ "$COMPONENTS_BODY" == *'Components &amp; widgets'* || "$COMPONENTS_BODY" == *'Components & widgets'* ]]

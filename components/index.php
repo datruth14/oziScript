@@ -59,7 +59,18 @@ heroSection1(
             </div>
         </div>
         <div>
-            <?php rn_code_block("<?php\n// components/home.php\nozi_hero_modern(\n    title: \"Hello oziScript\",\n    desc: \"Widgets render your UI.\"\n);\n\n\$data = call_bk_request('sample', ['hello' => 'world']);\n?>\n\n<script>\n  OziDevice.getBattery().then(function (b) {\n    console.log(b ? b.level + '%' : 'Battery unavailable');\n  });\n</script>", 'PHP + JS'); ?>
+            <?php rn_code_tabs([
+                [
+                    'label' => 'index.php',
+                    'language' => 'PHP + oziDependency widgets',
+                    'code' => "<?php\n// components/home.php\nozi_nav_simple(\n    brand: 'oziScript',\n    links: ['Docs' => linkTo('docs')]\n);\n\ncardItemStyle('#ffffff', '#0f172a');\ncardItem(\$imgUrl, 'Widget powered', 'Compose the UI in plain PHP.');\n\nfab(\n    direction: 'right',\n    icon: 'github',\n    href: 'https://github.com/datruth14/oziScript'\n);",
+                ],
+                [
+                    'label' => 'app.js',
+                    'language' => 'OziDevice bridge',
+                    'code' => "// app.js — one device API everywhere\nconst status = await call_bk_request('status');\nconst battery = await OziDevice.getBattery();\n\nconsole.log(status.ok);      // true\nconsole.log(battery.level);  // 0.86",
+                ],
+            ], 'Hello World'); ?>
         </div>
     </div>
 </section>
