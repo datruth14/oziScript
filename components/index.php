@@ -1,10 +1,11 @@
 <?php
 /**
  * ============================================================================
- *  oziScript SAMPLE LANDING PAGE  -  components/index.php
+ *  oziScript FRAMEWORK WEBSITE  -  components/index.php
  * ============================================================================
  *  This file is the VISUAL CONTENT of the "/" route. It is pure UI: it prints
  *  HTML by assembling widgets and markup. No databases, no business logic.
+ *  The release panels read display-only data from comp_files/updates.php.
  *
  *  -----------------------------------------------------------------------
  *  HOW THE REQUEST FLOW WORKS (read this once, then the rest is easy)
@@ -51,12 +52,92 @@
  *  them self-describing. linkTo() creates clean, pretty URLs.
  * ---------------------------------------------------------------------- */
 ozi_hero_modern(
-    title: "Welcome to oziScript",
-    desc: "You are looking at the sample landing page. Scroll down for a guided tour of how oziScript works, then edit <code>components/index.php</code> to make it yours.",
-    cta: "Start Building",
-    img: "assets/media/images/icons/android-chrome-192x192.png"
+    title: "Build bigger apps without slowing down",
+    desc: "oziScript is now large-app ready: PSR-4 services, built-in auth, CSRF and rate limits, transactions, real tests and CI — while the simple widget workflow stays exactly the same.",
+    cta: "See the latest updates",
+    img: "assets/media/images/icons/android-chrome-192x192.png",
+    ctaUrl: linkTo("updates"),
+    docsUrl: "https://github.com/datruth14/oziScript#readme"
 );
 ?>
+
+<?php
+require_once __DIR__ . '/comp_files/updates.php';
+$release = ozi_release_snapshot();
+?>
+
+<!-- ====================================================================
+     SECTION : LATEST FRAMEWORK UPDATES (same data file as /updates)
+     ==================================================================== -->
+<section id="updates" class="border-y border-slate-200 bg-slate-50">
+    <div class="mx-auto max-w-6xl px-4 py-16">
+        <div class="flex flex-col gap-5 sm:flex-row sm:items-end sm:justify-between">
+            <div>
+                <span class="inline-flex items-center gap-2 rounded-full bg-indigo-50 px-3 py-1 text-xs font-bold uppercase tracking-wider text-indigo-700">
+                    <i class="fas fa-bolt"></i> Latest &middot; <?= ozi_update_esc($release['date']) ?>
+                </span>
+                <h2 class="mt-4 text-3xl font-extrabold tracking-tight text-slate-900 sm:text-4xl">
+                    Fresh from the GitHub-connected build
+                </h2>
+                <p class="mt-3 max-w-2xl text-slate-500">
+                    The framework you know, now ready for larger apps. Here is what changed in
+                    <a href="<?= ozi_update_esc($release['links']['commit']) ?>" target="_blank" rel="noopener noreferrer" class="font-semibold text-indigo-600 hover:text-indigo-800"><?= ozi_update_esc($release['commit']) ?></a>
+                    and the commits before it.
+                </p>
+            </div>
+            <a href="<?= ozi_update_esc(linkTo('updates')) ?>" class="inline-flex shrink-0 items-center gap-2 rounded-xl border border-slate-200 bg-white px-5 py-2.5 text-sm font-semibold text-slate-700 shadow-sm transition hover:border-indigo-300 hover:text-indigo-700">
+                Full updates <i class="fas fa-arrow-right"></i>
+            </a>
+        </div>
+
+        <div class="mt-9 grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
+            <a href="<?= ozi_update_esc($release['links']['workflow']) ?>" target="_blank" rel="noopener noreferrer" class="rounded-2xl border border-emerald-200 bg-white p-5 shadow-sm transition hover:-translate-y-0.5 hover:shadow-md">
+                <span class="text-xs font-semibold uppercase tracking-wider text-slate-400">CI status</span>
+                <strong class="mt-2 block text-2xl font-extrabold text-emerald-600">Green</strong>
+                <span class="mt-1 block text-xs text-slate-500">on <?= ozi_update_esc($release['commit']) ?></span>
+            </a>
+            <a href="<?= ozi_update_esc($release['links']['workflow']) ?>" target="_blank" rel="noopener noreferrer" class="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm transition hover:-translate-y-0.5 hover:shadow-md">
+                <span class="text-xs font-semibold uppercase tracking-wider text-slate-400">Coverage</span>
+                <strong class="mt-2 block text-2xl font-extrabold text-indigo-600"><?= ozi_update_esc($release['coverage']) ?></strong>
+                <span class="mt-1 block text-xs text-slate-500">80% CI gate</span>
+            </a>
+            <div class="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm">
+                <span class="text-xs font-semibold uppercase tracking-wider text-slate-400">Tests</span>
+                <strong class="mt-2 block text-2xl font-extrabold text-slate-900"><?= (int) $release['tests'] ?> / <?= (int) $release['assertions'] ?></strong>
+                <span class="mt-1 block text-xs text-slate-500">tests / assertions</span>
+            </div>
+            <div class="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm">
+                <span class="text-xs font-semibold uppercase tracking-wider text-slate-400">Defaults</span>
+                <strong class="mt-2 block text-2xl font-extrabold text-slate-900">1 DB</strong>
+                <span class="mt-1 block text-xs text-slate-500">database.sql &amp; CSRF on</span>
+            </div>
+        </div>
+
+        <div class="mt-8 grid gap-5 md:grid-cols-3">
+            <?php foreach (array_slice($release['changes'], 0, 3) as $change): ?>
+                <article class="rounded-2xl border border-slate-200 bg-white p-6 shadow-sm transition hover:-translate-y-0.5 hover:shadow-md">
+                    <div class="flex items-center gap-3">
+                        <span class="inline-flex h-10 w-10 items-center justify-center rounded-xl bg-indigo-50 text-indigo-600">
+                            <i class="<?= ozi_update_esc($change['icon']) ?>"></i>
+                        </span>
+                        <span class="text-xs font-bold uppercase tracking-wider text-indigo-600"><?= ozi_update_esc($change['label']) ?></span>
+                    </div>
+                    <h3 class="mt-4 text-lg font-bold text-slate-900"><?= ozi_update_esc($change['title']) ?></h3>
+                    <p class="mt-2 text-sm leading-relaxed text-slate-500"><?= ozi_update_esc($change['body']) ?></p>
+                </article>
+            <?php endforeach; ?>
+        </div>
+
+        <div class="mt-8 flex flex-wrap items-center gap-3">
+            <a href="<?= ozi_update_esc(linkTo('updates')) ?>" class="inline-flex items-center gap-2 rounded-xl bg-indigo-600 px-5 py-2.5 text-sm font-semibold text-white shadow-sm transition hover:bg-indigo-700">
+                Read all updates <i class="fas fa-arrow-right"></i>
+            </a>
+            <a href="<?= ozi_update_esc($release['links']['compare']) ?>" target="_blank" rel="noopener noreferrer" class="inline-flex items-center gap-2 rounded-xl border border-slate-200 bg-white px-5 py-2.5 text-sm font-semibold text-slate-700 transition hover:border-slate-300 hover:bg-slate-50">
+                <i class="fas fa-code-branch"></i> Review the commits
+            </a>
+        </div>
+    </div>
+</section>
 
 <!-- ====================================================================
      SECTION : HOW A PAGE IS ASSEMBLED (Tailwind utility classes only)

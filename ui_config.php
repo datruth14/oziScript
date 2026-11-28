@@ -48,8 +48,8 @@ if ($isApiRoute) {
     <meta charset="UTF-8">
     <meta http-equiv="X-UA-Compatible" content="IE=edge">
     <meta name="theme-color" content="#4f46e5">
-    <meta name="description" content="Ozi Script">
-    <meta name="keyword" content="Build web app with ease using ozi script">
+    <meta name="description" content="oziScript is a large-app ready PHP framework for PWAs and hybrid apps: widgets, PSR-4 services, built-in security, tests and CI.">
+    <meta name="keyword" content="oziScript, PHP framework, PWA, hybrid apps, widgets, PSR-4, CSRF, SQLite, MySQL">
     <meta name="viewport" content="width=device-width, initial-scale=1, minimum-scale=1">
 
     <!--Calling IOS Media Dependency -->

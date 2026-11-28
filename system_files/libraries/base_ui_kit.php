@@ -47,8 +47,22 @@ function ozi_nav_simple($brand = "oziScript", $links = ['Home' => '/', 'About' =
  * headline, CTA buttons and a phone/app mockup built in pure CSS. The $img
  * (your app icon or screenshot) is rendered inside the mockup's screen.
  */
-function ozi_hero_modern($title = "Build Hybrid Apps Effortlessly", $desc = "The first framework designed for creators who hate complex coding. Use simple functions to build beautiful experiences.", $cta = "Get Started", $img = "assets/media/images/icons/android-chrome-192x192.png") {
-    $appName = htmlspecialchars((string)ozi_app_config('name', 'oziScript'));
+function ozi_hero_modern($title = "Build Hybrid Apps Effortlessly", $desc = "The first framework designed for creators who hate complex coding. Use simple functions to build beautiful experiences.", $cta = "Get Started", $img = "assets/media/images/icons/android-chrome-192x192.png", $ctaUrl = null, $docsUrl = null) {
+    $appName  = htmlspecialchars((string)ozi_app_config('name', 'oziScript'));
+    $ctaLabel = htmlspecialchars((string) $cta, ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8');
+    $ctaHref  = $ctaUrl === null ? null : htmlspecialchars((string) $ctaUrl, ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8');
+    $docsHref = $docsUrl === null ? null : htmlspecialchars((string) $docsUrl, ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8');
+
+    // Optional URLs turn the stock buttons into real links without changing
+    // the calling convention of existing apps.
+    $primaryAction = $ctaHref === null
+        ? '<button type="button" class="rounded-xl bg-gradient-to-r from-sky-600 via-blue-600 to-indigo-600 px-7 py-3 text-sm font-semibold text-white shadow-lg shadow-blue-600/25 transition hover:brightness-110">' . $ctaLabel . '</button>'
+        : '<a href="' . $ctaHref . '" class="inline-flex items-center rounded-xl bg-gradient-to-r from-sky-600 via-blue-600 to-indigo-600 px-7 py-3 text-sm font-semibold text-white shadow-lg shadow-blue-600/25 transition hover:brightness-110">' . $ctaLabel . '</a>';
+
+    $secondaryAction = $docsHref === null
+        ? '<button type="button" class="rounded-xl border border-slate-200 bg-white px-7 py-3 text-sm font-semibold text-slate-700 shadow-sm transition hover:border-slate-300 hover:shadow-md">Documentation</button>'
+        : '<a href="' . $docsHref . '" target="_blank" rel="noopener noreferrer" class="inline-flex items-center rounded-xl border border-slate-200 bg-white px-7 py-3 text-sm font-semibold text-slate-700 shadow-sm transition hover:border-slate-300 hover:shadow-md">Documentation</a>';
+
     echo '
     <section class="relative overflow-hidden bg-white">
         <div aria-hidden="true" class="pointer-events-none absolute -top-24 right-0 h-96 w-96 rounded-full bg-gradient-to-br from-sky-200/50 to-indigo-100/60 blur-3xl"></div>
@@ -64,10 +78,7 @@ function ozi_hero_modern($title = "Build Hybrid Apps Effortlessly", $desc = "The
                     <span class="bg-gradient-to-r from-sky-600 via-blue-600 to-indigo-600 bg-clip-text text-transparent">' . $title . '</span>
                 </h1>
                 <p class="mb-8 text-lg leading-relaxed text-slate-600">' . $desc . '</p>
-                <div class="flex flex-wrap justify-center gap-3 md:justify-start">
-                    <button type="button" class="rounded-xl bg-gradient-to-r from-sky-600 via-blue-600 to-indigo-600 px-7 py-3 text-sm font-semibold text-white shadow-lg shadow-blue-600/25 transition hover:brightness-110">' . $cta . '</button>
-                    <button type="button" class="rounded-xl border border-slate-200 bg-white px-7 py-3 text-sm font-semibold text-slate-700 shadow-sm transition hover:border-slate-300 hover:shadow-md">Documentation</button>
-                </div>
+                <div class="flex flex-wrap justify-center gap-3 md:justify-start">' . $primaryAction . $secondaryAction . '</div>
             </div>
 
             <div class="ozi-fade-up relative hidden md:block">

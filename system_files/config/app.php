@@ -97,6 +97,7 @@ function ozi_app_config(?string $key = null, mixed $default = null): mixed
                 'links'   => [
                     '<i class="fas fa-gauge-high w-5 text-center"></i> Dashboard'    => linkTo('dashboard'),
                     '<i class="fas fa-home w-5 text-center"></i> Home'               => linkTo('homepage'),
+                    '<i class="fas fa-clock-rotate-left w-5 text-center"></i> Updates' => linkTo('updates'),
                     '<i class="fas fa-box-open w-5 text-center"></i> Widgets'        => linkTo('widget'),
                     '<i class="fas fa-database w-5 text-center"></i> API /ping'      => '/api/ping',
                 ],

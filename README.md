@@ -20,6 +20,7 @@
 - 🔐 **Built-In Security**: Auth/roles, CSRF and rate limiting are first-class helpers for `/bk/*` and `/api/*`.
 - 🧾 **Operational Basics**: DB transactions with migration rollback, structured logs with request IDs, JSON error envelopes and cache-backed sessions.
 - ✅ **Tested**: Dependency-free smoke tests plus PHPUnit tests on in-memory SQLite with a CI coverage gate.
+- 📰 **Live release page**: The homepage and `/updates` summarize the current framework build; both read the same display-only release data.
 - 🎨 **Premium UI Kit**: Standardized, modern widgets (gradient heroes, glass nav) styled with **Tailwind CSS** out of the box - no build step, no npm.
 
 ---

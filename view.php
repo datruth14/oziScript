@@ -4,6 +4,10 @@ function homepage()
 {
   require "components/index.php";
 }
+function updates()
+{
+  require "components/updates.php";
+}
 function screen_404() {
     require "components/404.php";
 }

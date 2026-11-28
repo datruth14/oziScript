@@ -25,7 +25,12 @@ for _ in $(seq 1 30); do
   sleep 0.2
 done
 
-curl -sf "http://localhost:$PORT/" >/dev/null
-curl -sf "http://localhost:$PORT/api/ping" | grep -q '"status":"ok"'
+HOME_BODY=$(curl -sf "http://localhost:$PORT/")
+UPDATES_BODY=$(curl -sf "http://localhost:$PORT/updates")
+PING_BODY=$(curl -sf "http://localhost:$PORT/api/ping")
+
+[[ "$HOME_BODY" == *'Fresh from the GitHub-connected build'* ]]
+[[ "$UPDATES_BODY" == *"What's new in oziScript"* ]]
+[[ "$PING_BODY" == *'"status":"ok"'* ]]
 
 echo "route smoke OK"
