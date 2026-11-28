@@ -34,6 +34,8 @@ function ScreenRouter()
     if (isset($_GET['s'])) {
       $screenName = $_GET['s'];
     } else {
+      // Screen-scoped cores can check $GLOBALS['ozi_current_screen'].
+      $GLOBALS['ozi_current_screen'] = 'homepage';
       homepage();
       return;
     }
@@ -49,6 +51,7 @@ function ScreenRouter()
 
   // Sanitize the target and resolve it against real Screens entries only.
   $screen = sanitize_screen_name((string)$screenName);
+  $GLOBALS['ozi_current_screen'] = $screen;
 
   if (!empty($screen) && preg_match('/^[a-zA-Z0-9_\-]+$/', $screen) === 1) {
     $candidate = __DIR__ . "/../../screens/" . $screen;

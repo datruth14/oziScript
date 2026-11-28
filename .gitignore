@@ -6,6 +6,8 @@ vendor/
 # Databases
 *.db
 *.sqlite
+!database.sqlite
+database.json
 
 # OS junk
 .DS_Store

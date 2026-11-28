@@ -5,7 +5,8 @@
  * Lets native apps (Android/iOS/Electron), PWAs and scripts consume your
  * cores as JSON endpoints over pretty URLs, e.g.  /api/ping  or  /api/user/id/5
  *
- * Usage in a core endpoint file (system_files/api/<name>.php):
+ * Endpoint files are BACKEND cores and live in cores/api/<name>.php
+ * (never in system_files). Usage:
  *
  *   api_require_method('GET', 'POST');
  *   $input = api_input();                 // merged JSON body + $_GET + $_POST
@@ -86,15 +87,14 @@ function api_require_method(string ...$allowed): void
 }
 
 /**
- * API Router. Reads the pretty-URL params produced by the screen router:
+ * API Router. Reads the pretty-URL params produced by ui_config.php:
  *   /api/<endpoint>/<key>/<value>/<key>/<value>
- * and loads system_files/api/<endpoint>.php. The loaded file must call
+ * and loads cores/api/<endpoint>.php. The loaded file must call
  * api_response()/api_error() itself.
  */
 function ApiDispatch(): void
 {
-    $namespace = ozi_app_config('api_namespace', 'api');
-    $endpoint  = $_GET['endpoint'] ?? '';
+    $endpoint = $_GET['endpoint'] ?? '';
 
     if ($endpoint === '') {
         api_response(['status' => 'ok', 'name' => ozi_app_config('name'), 'version' => ozi_app_config('version')]);
@@ -106,8 +106,15 @@ function ApiDispatch(): void
         api_error('Invalid endpoint', 400);
     }
 
-    $file = "system_files/api/$clean.php";
-    if (!file_exists($file)) {
+    // Backend endpoints are cores. The system_files path is only checked as
+    // a legacy fallback for apps created with older framework versions.
+    $root   = dirname(__DIR__, 2);
+    $file   = $root . "/cores/api/$clean.php";
+    $legacy = $root . "/system_files/api/$clean.php";
+    if (!is_file($file) && is_file($legacy)) {
+        $file = $legacy;
+    }
+    if (!is_file($file)) {
         api_error("Endpoint '$clean' not found", 404);
     }
 

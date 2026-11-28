@@ -194,11 +194,12 @@ echo $_GET['productId'];                    // 123
             <i class="fas fa-database text-indigo-600 mr-2"></i>Calling your backend as JSON
         </h2>
         <p class="mt-3 text-slate-500">
-            Cores in <code>system_files/api/</code> become raw JSON endpoints at
-            <code>/api/&lt;name&gt;</code>. Native apps, scripts and this page all use the same endpoint.
-            Try it - the result of the ping endpoint appears below.
+            Cores in <code>cores/api/</code> become raw JSON endpoints at
+            <code>/api/&lt;name&gt;</code>. Named backend cores in <code>cores/</code> are
+            callable at <code>/bk/&lt;name&gt;</code>. Native apps, scripts and this page all
+            use the same cores. Try it - the result of the ping endpoint appears below.
         </p>
-        <pre class="mt-4 rounded-xl bg-slate-900 p-3 text-xs text-slate-100 overflow-x-auto"><code>// system_files/api/ping.php  (already shipped with the framework)
+        <pre class="mt-4 rounded-xl bg-slate-900 p-3 text-xs text-slate-100 overflow-x-auto"><code>// cores/api/ping.php  (already shipped with the framework)
 api_require_method("GET", "POST");
 api_response(["status" =&gt; "ok", "name" =&gt; ozi_app_config("name")]);</code></pre>
         <div class="mt-4 flex flex-wrap items-center gap-3">

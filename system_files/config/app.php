@@ -50,6 +50,10 @@ function ozi_app_config(?string $key = null, mixed $default = null): mixed
             // API namespace used by the ApiRouter. Change with care.
             'api_namespace' => 'api',
 
+            // URL namespace for named backend requests stored in /cores.
+            // Example: /bk/saveOrder/id/12
+            'bk_request_namespace' => 'bk',
+
             // App-wide sidebar shell: wraps EVERY screen in a dashboard-style
             // layout (dark sidebar + content column). Set 'enabled' to false
             // to render screens bare again. The brand + links are the single

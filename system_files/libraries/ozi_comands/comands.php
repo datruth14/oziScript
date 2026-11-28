@@ -4,10 +4,25 @@
 require "functions.php";
 
 $commands = [
-    // Starting a new server, default is port 3000
+    // Starting a new server, default is port 3000.
+    // serve.php gives the built-in server the same pretty-URL rewriting that
+    // .htaccess provides on Apache.
     'serve' => function ($port = "3000") {
-        $command = "php -S " . escapeshellarg("localhost") . ":" . escapeshellarg($port);
-        exec($command);
+        if (php_sapi_name() !== 'cli') {
+            echo "This script can only be run from the command line.\n";
+            return;
+        }
+        if (!preg_match('/^[0-9]+$/', (string) $port)) {
+            echo "Invalid port: $port\n";
+            return;
+        }
+
+        $router  = dirname(__DIR__, 3) . DIRECTORY_SEPARATOR . 'serve.php';
+        $command = escapeshellarg(PHP_BINARY) . ' -S '
+            . escapeshellarg('localhost') . ':' . escapeshellarg((string) $port)
+            . ' ' . escapeshellarg($router);
+
+        passthru($command, $status);
     },
 
     //comand line config for widget installation
@@ -120,7 +135,7 @@ $commands = [
         $viewFile = 'view.php';
         $componentsFolder = 'components';
         $screensFolder = 'screens';
-        $dbConfigPath = "system_files/libraries/db_config.php";
+        $dbConfigPath = "cores/cores_files/db_config.php";
 
         if ($action === 'create') {
             // Ensure function name is valid (PHP functions can't start with numbers)

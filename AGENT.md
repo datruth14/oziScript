@@ -98,7 +98,7 @@ When creating layouts, use components from Comp_files whenever possible.
 
 ## Cores Folder
 
-Contains backend business logic.
+Contains ALL backend business logic. No backend code belongs in System_files.
 
 Examples:
 
@@ -110,7 +110,31 @@ Cores/saveOrder.php
 
 Database operations should be placed inside Cores.
 
-Avoid placing backend logic inside Components.
+Cores never print HTML. They return data (recommended) or call api_response().
+
+Create/remove a core with:
+
+php ozi create_bk_request <name>
+
+php ozi delete_bk_request <name>
+
+Each created core is registered in Create_bk_request.php. Call it from PHP with
+call_bk_request('<name>', $params) or from a client at /bk/<name>/<key>/<value>.
+Call_bk_request.php handles the dispatch and JSON response; it is not edited by hand.
+
+---
+
+## Cores/Api
+
+Contains JSON API endpoint cores (served at /api/<name>).
+
+Create/remove with:
+
+php ozi api <name> create
+
+php ozi api <name> delete
+
+Endpoint files must call api_response()/api_error().
 
 ---
 
@@ -120,13 +144,41 @@ Contains helper files and backend dependencies.
 
 Examples:
 
-Database connection
+Database connection (Cores/Cores_files/db_config.php)
 
 Authentication helpers
 
 Utility functions
 
 Shared backend code
+
+---
+
+## Screen-Scoped Cores
+
+A core may be restricted to the screen that uses it. Add this at the top of the
+core:
+
+if (!defined('OZI_CORE_ALLOWED')) { http_response_code(403); exit('Direct access forbidden.'); }
+
+ozi_core_require_screen('login');
+
+Allowed screens are named exactly as the route file in Screens (lowercase is
+fine). Multiple screens: ozi_core_require_screen('admin', 'dashboard').
+
+Call the core from that screen either with:
+
+call_bk_request('login_handler', $params)
+
+or from JavaScript with a token issued by the screen:
+
+const BK_TOKEN = <?= json_encode(ozi_screen_token('login')) ?>;
+
+POST /bk/login_handler with JSON { bk_token: BK_TOKEN, ... }.
+
+Network requests without a valid token are rejected. Direct access to any file
+in Cores is denied by Cores/.htaccess. Never place backend logic in Components
+or Screens; they only call cores.
 
 ---
 
@@ -241,11 +293,29 @@ When a suitable widget exists, prefer using the widget instead of building the f
 
 ## Plugins
 
-Plugins provide advanced functionality.
+Plugins provide advanced functionality. System_files/Plugins is populated
+only from:
+
+https://github.com/datruth14/oziDependencies.git
+
+Specifically dependencies/plugins/<plugin_name>/ on the main branch.
+
+Browse/search:
+
+php ozi plugin list
+
+php ozi plugin search <query>
 
 Install:
 
 php ozi plugin <plugin_name> install
+
+Remove:
+
+php ozi plugin <plugin_name> remove
+
+Never hand-copy plugin files. The CLI registers index.php in System_config.php
+and records a hash in System_files/deps.sha256.json.
 
 Usage:
 
@@ -331,21 +401,41 @@ unless explicitly requested.
 
 Default database:
 
-MySQL
+SQLite. Every app ships with ./database.sqlite and ./database.sql, so it works
+straight from the box. The database is rebuilt automatically when missing.
 
-Use mysqli functions unless instructed otherwise.
+All database configuration lives in:
 
-Preferred style:
+Cores/Cores_files/db_config.php
 
-mysqli_query()
+It is auto-loaded by System_config.php, so cores never need to require it.
 
-mysqli_fetch_assoc()
+Use the driver-independent helpers so the same core works with SQLite or MySQL:
 
-mysqli_num_rows()
+ozi_db_all('todos')
 
-Sanitize all user input.
+ozi_db_find('todos', $id)
 
-Prevent SQL injection.
+ozi_db_insert('todos', ['text' => 'Buy milk', 'done' => 0])
+
+ozi_db_update('todos', $id, ['done' => 1])
+
+ozi_db_delete('todos', $id)
+
+For raw SQL, always use prepared statements:
+
+ozi_db_query($sql, $params)
+
+ozi_db_exec($sql, $params)
+
+Advanced access: $conn = ozi_db(); $conn->query($sql, $params).
+
+To switch to MySQL, set 'driver' => 'mysql' and fill in the credentials in
+Cores/Cores_files/db_config.php. Import database.mysql.sql first. The ozi_db_*
+helpers do not change.
+
+Never put connection code or SQL outside Cores. Sanitize all user input and
+prevent SQL injection.
 
 ---
 
@@ -398,7 +488,7 @@ Consume backend logic from native apps, scripts and AJAX through raw JSON:
 /api/<endpoint>
 /api/<endpoint>/<key>/<value>
 
-Endpoint files live in System_files/Api/*.php.
+Endpoint files live in Cores/Api/*.php (never System_files).
 
 Create: php ozi api <name> create
 

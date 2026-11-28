@@ -1,7 +1,8 @@
 <?php
 
 /*
- * API endpoint: ping
+ * API endpoint core: ping
+ * Location: cores/api/ping.php
  * URL: /api/ping
  *
  * Returns the app identity so native clients can verify connectivity + version.

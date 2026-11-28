@@ -2,6 +2,15 @@
 if (php_sapi_name() === 'cli')
     return;
 
+// Backend request short-circuit: /bk/<request>/<key>/<value> (or
+// ?bk_request=<request>) runs a core from /cores and returns JSON only.
+$bkTarget = function_exists('ozi_bk_request_target') ? ozi_bk_request_target() : ['name' => '', 'params' => []];
+if ($bkTarget['name'] !== '') {
+    $_GET = array_merge($_GET, $bkTarget['params']);
+    ozi_bk_dispatch($bkTarget['name'], $bkTarget['params']);
+    exit;
+}
+
 // Raw JSON API short-circuit: requests to the API namespace render no HTML shell.
 $apiNs   = ozi_app_config('api_namespace', 'api');
 $reqUri  = $_SERVER['REQUEST_URI'] ?? '/';

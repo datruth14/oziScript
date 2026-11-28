@@ -55,12 +55,27 @@ The `ozi` tool is your companion for building apps.
 - **Remove**: `php ozi widget <name> remove`
 
 ### Manage Plugins
-- **Install**: `php ozi plugin <name> install` (e.g., `php ozi plugin mailer install`)
+Plugins in `system_files/plugins/` come from
+[`https://github.com/datruth14/oziDependencies.git`](https://github.com/datruth14/oziDependencies.git),
+specifically `dependencies/plugins/<name>/` on the `main` branch.
+
+- **List Available**: `php ozi plugin list`
+- **Search**: `php ozi plugin search <query>`
+- **Install**: `php ozi plugin <name> install` (e.g., `php ozi plugin carbon install`)
 - **Remove**: `php ozi plugin <name> remove`
 
+Installation uses a sparse `git clone` of that repository (with a GitHub API
+fallback when `git` is unavailable). Installed plugins are registered in
+`system_config.php` and fingerprinted in `system_files/deps.sha256.json`;
+use `php ozi audit` to verify integrity.
+
 ### Manage JSON API Endpoints
-- **Create**: `php ozi api <name> create` (produces `/api/<name>`)
+- **Create**: `php ozi api <name> create` (creates `cores/api/<name>.php`, serves `/api/<name>`)
 - **Delete**: `php ozi api <name> delete`
+
+### Manage Backend Requests (Cores)
+- **Create**: `php ozi create_bk_request <name>` (creates `cores/<name>.php` and registers it)
+- **Delete**: `php ozi delete_bk_request <name>`
 
 ### Build for Other Platforms
 - `php ozi build apk https://yoursite.com` (Android WebView app, no npm needed)
@@ -123,10 +138,146 @@ calls on Web, PWA, Electron, iOS and Android:
 </script>
 ```
 
-### 5. JSON API for Native Apps
-Cores are reusable as raw JSON endpoints reachable by your native screen, AJAX, or any script:
+### 5. Backend Cores (Business Logic)
+All backend code lives in `cores/`, never in `system_files/`. Create one with
+`php ozi create_bk_request saveOrder`, then put your database/business logic in
+`cores/saveOrder.php`:
+
 ```php
-// system_files/api/status.php
+// cores/saveOrder.php — caller parameters are in scope (and in $params)
+return ['saved' => true, 'id' => $id ?? null];
+```
+
+Call it from a screen/component or from a client:
+
+```php
+$data = call_bk_request('saveOrder', ['id' => 12]);
+```
+```bash
+curl https://yoursite.com/bk/saveOrder/id/12
+```
+In markup, use `bkLink('saveOrder', ['id' => 12])` to generate that URL.
+
+`create_bk_request.php` holds the registry of named cores;
+`call_bk_request.php` dispatches them and returns JSON. Neither file needs
+manual editing — the CLI keeps the registry in sync.
+
+#### Screen-scoped cores (e.g. `login_handler.php`)
+
+A core can be locked to the screen that is allowed to use it:
+
+```bash
+php ozi screen login create
+php ozi create_bk_request login_handler
+php ozi create_bk_request trackingin_handler
+php ozi create_bk_request payment_handler
+```
+
+```
+screens/login   ->  login() in view.php  ->  components/login.php
+                                                   |
+                                                   +--> call_bk_request('login_handler', $params)
+                                                   +--> call_bk_request('trackingin_handler', $params)
+                                                   +--> call_bk_request('payment_handler', $params)
+                                                            |
+                                                            +--> cores/<name>.php
+```
+
+Each core opts into its screen:
+
+```php
+<?php
+// cores/login_handler.php
+if (!defined('OZI_CORE_ALLOWED')) { http_response_code(403); exit('Direct access forbidden.'); }
+ozi_core_require_screen('login');
+
+// $email and $password are normal variables here (also in $params)
+return ['loggedIn' => password_verify($password, $hash)];
+```
+
+* **Direct PHP call** from `components/login.php` works while `/login` renders:
+  ```php
+  $result = call_bk_request('login_handler', ['email' => $_POST['email'], 'password' => $_POST['password']]);
+  ```
+* **AJAX call** carries a token issued by that screen:
+  ```php
+  <!-- components/login.php -->
+  <script>
+  const BK_TOKEN = <?= json_encode(ozi_screen_token('login')) ?>;
+  fetch('/bk/login_handler', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ bk_token: BK_TOKEN, email: email, password: password })
+  }).then(r => r.json()).then(console.log);
+  </script>
+  ```
+* `/bk/login_handler` from any other screen (or without the token) returns a
+  JSON error. A direct hit on `/cores/login_handler.php` is blocked by
+  `cores/.htaccess` and the `OZI_CORE_ALLOWED` guard.
+
+A different core simply names a different screen:
+
+| Core file                        | Guard                              | Callable from |
+|----------------------------------|------------------------------------|---------------|
+| `cores/login_handler.php`        | `ozi_core_require_screen('login')` | `/login`      |
+| `cores/trackingin_handler.php`   | `ozi_core_require_screen('track')` | `/track`      |
+| `cores/payment_handler.php`      | `ozi_core_require_screen('checkout')` | `/checkout` |
+| `cores/report_handler.php`       | `ozi_core_require_screen('admin', 'dashboard')` | both screens |
+
+### 6. Database (SQLite by default, MySQL when you need it)
+
+Every app ships with a ready-to-use SQLite database:
+
+- `database.sqlite` — the actual database file, created automatically if missing.
+- `database.sql` — the schema/seed used to rebuild it.
+- `cores/cores_files/db_config.php` — the only file you edit to switch drivers.
+
+The helpers are auto-loaded by `system_config.php`, so no `require` is needed:
+
+```php
+$todos = ozi_db_all('todos');
+$id    = ozi_db_insert('todos', ['text' => 'Buy milk', 'done' => 0]);
+$todo  = ozi_db_find('todos', $id);
+ozi_db_update('todos', $id, ['done' => 1]);
+ozi_db_delete('todos', $id);
+```
+
+Raw prepared SQL is available too:
+
+```php
+$rows     = ozi_db_query('SELECT * FROM todos WHERE done = ?', [0]);
+$affected = ozi_db_exec('UPDATE todos SET done = ? WHERE id = ?', [1, $id]);
+```
+
+`$conn` and `$db` are lazy aliases too, so `$conn->query($sql, $params)` works.
+For the raw driver object use `ozi_db()->pdo()` or `ozi_db()->mysqli()`.
+
+Check that the database boots with `/api/db_status`.
+
+To switch to MySQL, edit `cores/cores_files/db_config.php`:
+
+```php
+'driver' => 'mysql',
+'mysql' => [
+    'host'    => 'localhost',
+    'port'    => 3306,
+    'name'    => 'my_app',
+    'user'    => 'root',
+    'pass'    => '',
+    'charset' => 'utf8mb4',
+],
+```
+
+Import `database.mysql.sql` into that database first. The same `ozi_db_*` calls
+keep working, so you do not rewrite your cores.
+
+If this PHP build has no `pdo_sqlite`, oziScript falls back to `database.json`
+so the app still boots. Install `pdo_sqlite` for real SQLite storage.
+
+### 7. JSON API for Native Apps
+Cores are also reusable as raw JSON endpoints reachable by your native screen, AJAX, or any script:
+```php
+// cores/api/status.php
 api_require_method('GET');
 api_response(['status' => 'ok', 'version' => ozi_app_config('version')]);
 ```
@@ -141,25 +292,31 @@ curl https://yoursite.com/api/status
 - `assets/`: Media, icons, and local styles.
 - `components/`: Pure logic/UI functions for your pages.
 - `screens/`: Route entry points (automatically handled).
-- `system_files/`: Core libraries, plugins, and installed widgets.
+- `cores/`: **All backend business logic and database work.**
+- `cores/<name>.php`: Named backend requests (`/bk/<name>`, `call_bk_request('<name>')`).
+- `cores/api/`: JSON API endpoint cores (`/api/<name>`, `/api/db_status`).
+- `cores/cores_files/`: Shared backend helpers (e.g. `db_config.php`, the DB switch).
+- `database.sqlite`: Default zero-setup SQLite database.
+- `database.sql`: SQLite schema/seed used to rebuild `database.sqlite`.
+- `database.mysql.sql`: Optional schema for MySQL users.
+- `system_files/`: Framework libraries, config, plugins and installed widgets — no app backend.
 - `system_files/config/app.php`: Single app config (name, version, package id, build URL).
 - `system_files/libraries/api.php`: JSON API layer (`api_response`, `api_input`, `ApiDispatch`).
 - `system_files/libraries/device_bridge.php`: `OziDevice` platform bridge.
-- `system_files/api/`: JSON API endpoint cores (`/api/<name>`).
 - `system_files/deps.sha256.json`: Integrity manifest for installed widgets/plugins.
 - `view.php`: Central registry for your screen functions.
 - `system_config.php`: Global configuration and auto-loading.
-- `ui_config.php` : this is the app entry poin configuration
-- `index.php` : this is the main page rendera that requires the system_config
-- `main.js` : the javascript for the users custome settings
-- `offline.html` : this is the offline page that is shown when a user is offline in the app
-- `sw.js` : this is the service worker configuration file for a PWA
-- `create_bk_request.php` : this is the file that handles the backend request made by users 
-- 'call_bk_request.php` : this is the file  tht handles that enables the request sent by create_bk_request
-- `composer.json` : this is the composer configuration file
-- `manifest.json : this is the manifest needed to make a good PWA
-- `ozi` : this is the file that handles the shell comands in system_files/labraries/ozi_comands/
-- `
+- `ui_config.php`: App entry point configuration (HTML shell + URL short-circuits).
+- `index.php`: Main page renderer that requires `system_config.php`.
+- `main.js`: JavaScript for user custom settings.
+- `offline.html`: Offline page shown when the user is offline.
+- `sw.js`: Service worker configuration for the PWA.
+- `create_bk_request.php`: Registry of backend requests (managed by the CLI).
+- `call_bk_request.php`: Calls/dispatches a registered backend request.
+- `composer.json`: Composer configuration.
+- `manifest.json`: PWA manifest.
+- `ozi`: CLI entry point for commands in `system_files/libraries/ozi_comands/`.
+
 
 ---
 

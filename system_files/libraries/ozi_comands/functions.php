@@ -1,5 +1,193 @@
 <?php
 
+/**
+ * Single source of truth for installable widgets/plugins.
+ *
+ * system_files/plugins/ and system_files/widgets/ are populated from this
+ * repository. The CLI never hardcodes individual plugin URLs.
+ */
+function ozi_deps_source(): array
+{
+    return [
+        'git'     => 'https://github.com/datruth14/oziDependencies.git',
+        'api'     => 'https://api.github.com/repos/datruth14/oziDependencies',
+        'raw'     => 'https://raw.githubusercontent.com/datruth14/oziDependencies',
+        'branch'  => 'main',
+        'plugins' => 'dependencies/plugins',
+        'widgets' => 'dependencies/widgets',
+    ];
+}
+
+/**
+ * Small HTTP helper so the CLI works with or without the curl extension.
+ *
+ * @return array{body: string|false, status: int, error: string}
+ */
+function ozi_http_get(string $url, array $headers = []): array
+{
+    $headers = array_merge(['User-Agent' => 'oziScript-CLI'], $headers);
+
+    if (function_exists('curl_init')) {
+        $ch = curl_init($url);
+        curl_setopt($ch, CURLOPT_RETURNTRANSFER, true);
+        curl_setopt($ch, CURLOPT_FOLLOWLOCATION, true);
+        curl_setopt($ch, CURLOPT_TIMEOUT, 30);
+        curl_setopt($ch, CURLOPT_HTTPHEADER, array_map(
+            static fn($key, $value) => "$key: $value",
+            array_keys($headers),
+            array_values($headers)
+        ));
+        $body   = curl_exec($ch);
+        $status = (int) curl_getinfo($ch, CURLINFO_HTTP_CODE);
+        $error  = curl_error($ch);
+        curl_close($ch);
+
+        return ['body' => $body, 'status' => $status, 'error' => $error];
+    }
+
+    $context = stream_context_create([
+        'http' => [
+            'method'        => 'GET',
+            'timeout'       => 30,
+            'ignore_errors' => true,
+            'header'        => implode("\r\n", array_map(
+                static fn($key, $value) => "$key: $value",
+                array_keys($headers),
+                array_values($headers)
+            )),
+        ],
+    ]);
+
+    $body   = @file_get_contents($url, false, $context);
+    $status = 0;
+    if (isset($http_response_header) && is_array($http_response_header)) {
+        foreach ($http_response_header as $line) {
+            if (preg_match('/^HTTP\/\S+\s+(\d{3})/', $line, $m) === 1) {
+                $status = (int) $m[1];
+            }
+        }
+    }
+
+    return ['body' => $body, 'status' => $status, 'error' => $body === false ? 'Request failed' : ''];
+}
+
+/**
+ * Fetch and decode JSON from the dependencies repository API.
+ */
+function ozi_fetch_json(string $url): ?array
+{
+    $response = ozi_http_get($url);
+    if ($response['status'] < 200 || $response['status'] >= 300 || !is_string($response['body'])) {
+        return null;
+    }
+
+    $data = json_decode($response['body'], true);
+
+    return is_array($data) ? $data : null;
+}
+
+/**
+ * Remove a directory and everything inside it.
+ */
+function ozi_delete_directory(string $dir): bool
+{
+    if (!is_dir($dir)) {
+        return false;
+    }
+
+    $files = new RecursiveIteratorIterator(
+        new RecursiveDirectoryIterator($dir, RecursiveDirectoryIterator::SKIP_DOTS),
+        RecursiveIteratorIterator::CHILD_FIRST
+    );
+
+    foreach ($files as $file) {
+        $path = $file->getRealPath();
+        if ($path === false) {
+            continue;
+        }
+        $file->isFile() ? unlink($path) : rmdir($path);
+    }
+
+    return rmdir($dir);
+}
+
+/**
+ * Copy a directory tree (used after cloning a plugin from oziDependencies).
+ */
+function ozi_copy_directory(string $source, string $destination): bool
+{
+    if (!is_dir($source)) {
+        return false;
+    }
+    if (!is_dir($destination) && !mkdir($destination, 0755, true) && !is_dir($destination)) {
+        return false;
+    }
+
+    $source = rtrim($source, DIRECTORY_SEPARATOR);
+    $items  = new RecursiveIteratorIterator(
+        new RecursiveDirectoryIterator($source, RecursiveDirectoryIterator::SKIP_DOTS),
+        RecursiveIteratorIterator::SELF_FIRST
+    );
+
+    foreach ($items as $item) {
+        $relative = substr($item->getPathname(), strlen($source) + 1);
+        $target   = $destination . DIRECTORY_SEPARATOR . $relative;
+
+        if ($item->isDir()) {
+            if (!is_dir($target) && !mkdir($target, 0755, true) && !is_dir($target)) {
+                return false;
+            }
+        } elseif (!copy($item->getPathname(), $target)) {
+            return false;
+        }
+    }
+
+    return true;
+}
+
+/**
+ * Clone just one plugin folder from the oziDependencies git repository.
+ */
+function ozi_clone_plugin(string $pluginName, string $localFolder): bool
+{
+    if (!function_exists('exec')) {
+        return false;
+    }
+
+    $source = ozi_deps_source();
+    $tmp    = rtrim(sys_get_temp_dir(), DIRECTORY_SEPARATOR)
+        . DIRECTORY_SEPARATOR . 'ozi_plugin_' . bin2hex(random_bytes(8));
+    $output = [];
+    $code   = 0;
+
+    $clone = 'git clone --depth 1 --branch ' . escapeshellarg($source['branch'])
+        . ' --filter=blob:none --sparse ' . escapeshellarg($source['git'])
+        . ' ' . escapeshellarg($tmp) . ' 2>&1';
+    exec($clone, $output, $code);
+
+    if ($code !== 0 || !is_dir($tmp)) {
+        echo "  git clone failed: " . implode("\n", $output) . "\n";
+        ozi_delete_directory($tmp);
+        return false;
+    }
+
+    $output = [];
+    $code   = 0;
+    exec('git -C ' . escapeshellarg($tmp) . ' sparse-checkout set --no-cone '
+        . escapeshellarg($source['plugins'] . '/' . $pluginName) . ' 2>&1', $output, $code);
+
+    $pluginSource = $tmp . DIRECTORY_SEPARATOR . $source['plugins'] . DIRECTORY_SEPARATOR . $pluginName;
+    $ok           = $code === 0 && is_dir($pluginSource) && ozi_copy_directory($pluginSource, $localFolder);
+
+    if (!$ok) {
+        echo "  Could not check out plugin '$pluginName': " . implode("\n", $output) . "\n";
+    }
+
+    ozi_delete_directory($tmp);
+
+    return $ok;
+}
+
 //functions to handle widget installation and uninstallation
 function installWidget($widgetName, $folder, $configFile)
 {
@@ -255,21 +443,59 @@ function searchWidgets($query)
 //functions to handle plugin installation and uninstallation
 function installPluginFolder($pluginName, $folder, $configFile)
 {
-    $githubUser = "datruth14";
-    $repository = "oziDependencies";
-    $branch = "main";
-    $apiUrl = "https://api.github.com/repos/$githubUser/$repository/contents/dependencies/plugins/$pluginName?ref=$branch";
+    $pluginName = trim((string) $pluginName);
+    if (!preg_match('/^[a-zA-Z0-9_\-]+$/', $pluginName)) {
+        echo "Invalid plugin name: $pluginName\n";
+        return;
+    }
 
-    echo "Fetching plugin folder from GitHub API: $apiUrl\n";
+    $source       = ozi_deps_source();
+    $pluginFolder = $folder . DIRECTORY_SEPARATOR . $pluginName;
+    $apiUrl       = $source['api'] . '/contents/' . $source['plugins'] . '/'
+        . $pluginName . '?ref=' . rawurlencode($source['branch']);
 
-    // Recursively download the folder and its contents
-    downloadFolderRecursively($apiUrl, $folder . DIRECTORY_SEPARATOR . $pluginName);
+    if (is_dir($pluginFolder)) {
+        echo "Plugin $pluginName is already installed at $pluginFolder\n";
+        return;
+    }
+
+    echo "Fetching plugin '$pluginName' from {$source['git']}\n";
+    echo "  Source path: {$source['plugins']}/$pluginName\n";
+
+    if (!is_dir($folder)) {
+        mkdir($folder, 0755, true);
+    }
+
+    // Preferred: one sparse git clone from the dependency repository.
+    $downloaded = ozi_clone_plugin($pluginName, $pluginFolder);
+
+    // Fallback for environments without git: walk the GitHub contents API.
+    if (!$downloaded) {
+        echo "  Falling back to the GitHub contents API (slower).\n";
+        ozi_delete_directory($pluginFolder);
+        $downloaded = downloadFolderRecursively($apiUrl, $pluginFolder);
+    }
+
+    if (!$downloaded) {
+        echo "Plugin '$pluginName' could not be downloaded. Nothing was registered.\n";
+        ozi_delete_directory($pluginFolder);
+        return;
+    }
+
+    // A plugin must expose index.php; that is what system_config.php requires.
+    if (!is_file($pluginFolder . DIRECTORY_SEPARATOR . 'index.php')) {
+        echo "Plugin '$pluginName' has no index.php. Rolling back.\n";
+        ozi_delete_directory($pluginFolder);
+        return;
+    }
 
     // Record a stable fingerprint so audits can verify integrity later.
-    ozi_deps_record('plugins', $pluginName, ozi_hash_dir($folder . DIRECTORY_SEPARATOR . $pluginName));
+    ozi_deps_record('plugins', $pluginName, ozi_hash_dir($pluginFolder));
 
     // Update system_config.php
     updatePluginConfigFile($configFile, $pluginName, $folder, 'add');
+
+    echo "Plugin $pluginName installed successfully from {$source['git']}\n";
 }
 
 function removePluginFolder($pluginName, $folder, $configFile)
@@ -278,16 +504,7 @@ function removePluginFolder($pluginName, $folder, $configFile)
 
     // Remove the plugin folder
     if (is_dir($pluginFolder)) {
-        $files = new RecursiveIteratorIterator(
-            new RecursiveDirectoryIterator($pluginFolder, RecursiveDirectoryIterator::SKIP_DOTS),
-            RecursiveIteratorIterator::CHILD_FIRST
-        );
-
-        foreach ($files as $file) {
-            $file->isFile() ? unlink($file->getRealPath()) : rmdir($file->getRealPath());
-        }
-
-        rmdir($pluginFolder);
+        ozi_delete_directory($pluginFolder);
         ozi_deps_remove('plugins', $pluginName);
         echo "Plugin $pluginName removed successfully.\n";
     } else {
@@ -300,115 +517,103 @@ function removePluginFolder($pluginName, $folder, $configFile)
 
 function downloadFolderRecursively($apiUrl, $localFolder)
 {
-    // Fetch directory contents from GitHub API
-    $ch = curl_init($apiUrl);
-    curl_setopt($ch, CURLOPT_RETURNTRANSFER, true);
-    curl_setopt($ch, CURLOPT_FOLLOWLOCATION, true);
-    curl_setopt($ch, CURLOPT_TIMEOUT, 30);
-    curl_setopt($ch, CURLOPT_USERAGENT, 'PHP');
-    $response = curl_exec($ch);
-    $httpCode = curl_getinfo($ch, CURLINFO_HTTP_CODE);
-    curl_close($ch);
-
-    if ($httpCode !== 200) {
-        echo "Failed to fetch directory from GitHub. HTTP Code: $httpCode\n";
-        return;
+    // Fetch directory contents from the oziDependencies GitHub API.
+    $files = ozi_fetch_json($apiUrl);
+    if ($files === null) {
+        echo "Failed to fetch directory from oziDependencies: $apiUrl\n";
+        return false;
     }
 
-    $files = json_decode($response, true);
-
-    if (!is_array($files)) {
-        echo "Invalid response from GitHub API.\n";
-        return;
-    }
-
-    // Ensure local folder exists
     if (!is_dir($localFolder)) {
-        mkdir($localFolder, 0777, true);
-        echo "Created folder: $localFolder\n";
+        mkdir($localFolder, 0755, true);
     }
 
     foreach ($files as $file) {
-        if ($file['type'] === 'file') {
-            $fileUrl = $file['download_url'];
-            $fileName = $localFolder . DIRECTORY_SEPARATOR . $file['name'];
+        $name = basename((string) ($file['name'] ?? ''));
+        if ($name === '' || $name === '.' || $name === '..') {
+            continue;
+        }
 
-            echo "Downloading file: $fileUrl\n";
+        if (($file['type'] ?? '') === 'file') {
+            $fileUrl  = (string) ($file['download_url'] ?? '');
+            $filePath = $localFolder . DIRECTORY_SEPARATOR . $name;
 
-            $fileContent = file_get_contents($fileUrl);
-            if ($fileContent === false) {
+            $response = $fileUrl !== '' ? ozi_http_get($fileUrl) : ['body' => false, 'status' => 0, 'error' => 'No download URL'];
+            if ($response['status'] < 200 || $response['status'] >= 300 || !is_string($response['body'])) {
                 echo "Failed to download file: $fileUrl\n";
-                continue;
+                return false;
             }
 
-            file_put_contents($fileName, $fileContent);
-            echo "Saved file: $fileName\n";
-        } elseif ($file['type'] === 'dir') {
-            $subfolderUrl = $file['url'];
-            $subfolderLocal = $localFolder . DIRECTORY_SEPARATOR . $file['name'];
-            downloadFolderRecursively($subfolderUrl, $subfolderLocal);
+            file_put_contents($filePath, $response['body']);
+            echo "  Saved $name\n";
+        } elseif (($file['type'] ?? '') === 'dir') {
+            $subfolderUrl   = (string) ($file['url'] ?? '');
+            $subfolderLocal = $localFolder . DIRECTORY_SEPARATOR . $name;
+
+            if ($subfolderUrl === '' || !downloadFolderRecursively($subfolderUrl, $subfolderLocal)) {
+                return false;
+            }
         }
     }
+
+    return true;
 }
 
 function updatePluginConfigFile($configFile, $pluginName, $folder, $action)
 {
-    $entry = "        require \"$folder/$pluginName/index.php\",\n";
-    $comment = "// Getting $pluginName plugin\n";
+    $entry   = "        require \"$folder/$pluginName/index.php\",\n";
+    $comment = "        // Getting $pluginName plugin\n";
 
     if (!file_exists($configFile)) {
         echo "Config file not found: $configFile.\n";
         return;
     }
 
-    $configContent = file_get_contents($configFile);
+    $content = file_get_contents($configFile);
+    if (!is_string($content)) {
+        echo "Could not read $configFile.\n";
+        return;
+    }
 
     if ($action === 'add') {
-        // Check if 'plugins' array exists and if not, create it
-        $pattern = '/\'plugins\'\s*=>\s*\[\s*\/\*\s*=======\s*GETTING\s*PLUGIN\s*FILES\s*\.\.\.\.\s*============\s*\*\/\s*/i';
-        if (preg_match($pattern, $configContent, $matches, PREG_OFFSET_CAPTURE)) {
-            $insertPosition = $matches[0][1] + strlen($matches[0][0]);
-            $newContent = substr($configContent, 0, $insertPosition)
-                . $comment
-                . $entry
-                . substr($configContent, $insertPosition);
-
-            if (file_put_contents($configFile, $newContent) !== false) {
-                echo "Plugin $pluginName added to $configFile.\n";
-            } else {
-                echo "Failed to update $configFile.\n";
-            }
-        } else {
-            echo "'plugins' array not found. Creating it...\n";
-            // Add 'plugins' array if not present
-            $configContent = str_replace(
-                "'widgets' => [",
-                "'widgets' => [\n    'plugins' => [\n        /*=======  GETTING PLUGIN FILES ....  ============*/\n    ],",
-                $configContent
-            );
-
-            // Now add the plugin entry
-            $configContent = str_replace(
-                "'plugins' => [",
-                "'plugins' => [\n    /*=======  GETTING PLUGIN FILES ....  ============*/\n    $comment$entry",
-                $configContent
-            );
-
-            if (file_put_contents($configFile, $configContent) !== false) {
-                echo "Plugin $pluginName added to $configFile.\n";
-            } else {
-                echo "Failed to update $configFile.\n";
-            }
+        if (strpos($content, $entry) !== false) {
+            echo "Plugin $pluginName is already included in $configFile.\n";
+            return;
         }
-    } elseif ($action === 'remove') {
-        if (strpos($configContent, $entry) === false) {
+
+        // Standard location: the plugins array shipped with the framework.
+        $pattern = '/\'plugins\'\s*=>\s*\[\s*\/\*\s*=======\s*GETTING\s*PLUGIN\s*FILES\s*\.\.\.\.\s*============\s*\*\/\s*?/i';
+        if (preg_match($pattern, $content, $matches, PREG_OFFSET_CAPTURE) === 1) {
+            $position = $matches[0][1] + strlen($matches[0][0]);
+            $content  = substr($content, 0, $position) . "\n" . $comment . $entry . substr($content, $position);
+        } else {
+            // Older apps may not have a plugins array yet.
+            $marker = '/*=======  GETTING PLUGIN FILES ....  ============*/';
+            $block  = "    'plugins' => [\n        $marker\n    ],\n";
+
+            if (strpos($content, "'plugins' => [") === false) {
+                $content = str_replace("    'widgets' => [", $block . "    'widgets' => [", $content);
+            }
+
+            $content = str_replace($marker . "\n", $marker . "\n" . $comment . $entry, $content);
+        }
+
+        if (file_put_contents($configFile, $content) !== false) {
+            echo "Plugin $pluginName added to $configFile.\n";
+        } else {
+            echo "Failed to update $configFile.\n";
+        }
+        return;
+    }
+
+    if ($action === 'remove') {
+        if (strpos($content, $entry) === false) {
             echo "Plugin $pluginName is not in the config file.\n";
             return;
         }
 
-        $configContent = str_replace($comment . $entry, '', $configContent);
-
-        if (file_put_contents($configFile, $configContent) !== false) {
+        $content = str_replace("\n" . $comment . $entry, '', $content);
+        if (file_put_contents($configFile, $content) !== false) {
             echo "Plugin $pluginName removed from $configFile.\n";
         } else {
             echo "Failed to update $configFile.\n";
@@ -417,40 +622,28 @@ function updatePluginConfigFile($configFile, $pluginName, $folder, $action)
 }
 function listPlugins()
 {
-    $githubUser = "datruth14";
-    $repository = "oziDependencies";
-    $branch = "main";
-    $apiUrl = "https://api.github.com/repos/$githubUser/$repository/contents/dependencies/plugins?ref=$branch";
+    $source = ozi_deps_source();
+    $apiUrl = $source['api'] . '/contents/' . $source['plugins'] . '?ref=' . rawurlencode($source['branch']);
 
-    echo "Fetching available plugins from GitHub...\n";
+    echo "Fetching available plugins from {$source['git']} ...\n";
 
-    $ch = curl_init($apiUrl);
-    curl_setopt($ch, CURLOPT_RETURNTRANSFER, true);
-    curl_setopt($ch, CURLOPT_HTTPHEADER, [
-        'User-Agent: oziScript-CLI'
-    ]);
-    curl_setopt($ch, CURLOPT_TIMEOUT, 30);
-    $response = curl_exec($ch);
-    $httpCode = curl_getinfo($ch, CURLINFO_HTTP_CODE);
-    curl_close($ch);
-
-    if ($httpCode !== 200) {
-        echo "Failed to fetch plugins. (HTTP $httpCode)\n";
-        return;
-    }
-
-    $files = json_decode($response, true);
-    if (!is_array($files)) {
-        echo "Error parsing GitHub response.\n";
+    $files = ozi_fetch_json($apiUrl);
+    if ($files === null) {
+        echo "Failed to fetch plugins from $apiUrl\n";
         return;
     }
 
     echo "\n🔌 Available Ozi Plugins:\n";
     echo "--------------------------\n";
+    $found = false;
     foreach ($files as $file) {
-        if ($file['type'] === 'dir') {
+        if (($file['type'] ?? '') === 'dir') {
             echo " - " . $file['name'] . "\n";
+            $found = true;
         }
+    }
+    if (!$found) {
+        echo " (none)\n";
     }
     echo "--------------------------\n";
     echo "Use 'php ozi plugin <name> install' to add one.\n";
@@ -458,31 +651,20 @@ function listPlugins()
 
 function searchPlugins($query)
 {
-    $githubUser = "datruth14";
-    $repository = "oziDependencies";
-    $branch = "main";
-    $apiUrl = "https://api.github.com/repos/$githubUser/$repository/contents/dependencies/plugins?ref=$branch";
-
     if (empty($query)) {
         listPlugins();
         return;
     }
 
-    $ch = curl_init($apiUrl);
-    curl_setopt($ch, CURLOPT_RETURNTRANSFER, true);
-    curl_setopt($ch, CURLOPT_HTTPHEADER, [
-        'User-Agent: oziScript-CLI'
-    ]);
-    $response = curl_exec($ch);
-    $httpCode = curl_getinfo($ch, CURLINFO_HTTP_CODE);
-    curl_close($ch);
+    $source = ozi_deps_source();
+    $apiUrl = $source['api'] . '/contents/' . $source['plugins'] . '?ref=' . rawurlencode($source['branch']);
 
-    if ($httpCode !== 200) {
-        echo "Failed to contact GitHub.\n";
+    $files = ozi_fetch_json($apiUrl);
+    if ($files === null) {
+        echo "Failed to fetch plugins from $apiUrl\n";
         return;
     }
 
-    $files = json_decode($response, true);
     $matches = [];
     foreach ($files as $file) {
         if ($file['type'] === 'dir' && str_contains(strtolower($file['name']), strtolower($query))) {
@@ -506,86 +688,131 @@ function searchPlugins($query)
 
 
 
-//function to create_bk_request and delete
-//function to create_bk_request and delete
-//function to create_bk_request and delete
-// Function to create a backend request
+// Backend requests live in /cores. create_bk_request.php owns the registry;
+// call_bk_request.php is the dispatcher and never needs to be edited by CLI.
 
-function create_bk_request($request_name)
+function ozi_cli_bk_wrapper_name($request_name)
 {
-    $bk_request_file = 'create_bk_request.php';
-    $call_bk_request_file = 'call_bk_request.php';
-    $core_path = "cores/$request_name.php";
-
-    // Step 1: Modify create_bk_request.php
-    if (!file_exists($bk_request_file)) {
-        file_put_contents($bk_request_file, "<?php\n");
+    if (function_exists('ozi_bk_request_wrapper_name')) {
+        return ozi_bk_request_wrapper_name($request_name);
     }
 
-    $bk_request_content = file_get_contents($bk_request_file);
-    if (strpos($bk_request_content, "function $request_name(") !== false) {
-        echo "Error: Function '$request_name' already exists in $bk_request_file.\n";
+    return 'bk_' . preg_replace('/[^a-zA-Z0-9]/', '_', $request_name);
+}
+
+function ozi_cli_bk_valid_name($request_name)
+{
+    return preg_match('/^[a-zA-Z0-9_\-]+$/', (string) $request_name) === 1;
+}
+
+/**
+ * Create a core in cores/ and register it in create_bk_request.php.
+ */
+function create_bk_request($request_name)
+{
+    $request_name = trim((string) $request_name);
+    if (!ozi_cli_bk_valid_name($request_name)) {
+        echo "Invalid backend request name. Use letters, numbers, '_' or '-'.\n";
         return;
     }
 
-    $function_code = "\n// Creating $request_name\n";
-    $function_code .= "function $request_name()\n{\n";
-    $function_code .= "    //require \"system_files/libraries/db_config.php\";\n"; // ✅ Only added here
-    $function_code .= "    require \"cores/$request_name.php\";\n";
-    $function_code .= "}\n";
-
-    file_put_contents($bk_request_file, $function_code, FILE_APPEND);
-
-    // Step 2: Modify call_bk_request.php
-    if (!file_exists($call_bk_request_file)) {
-        file_put_contents($call_bk_request_file, "<?php\n");
+    if (!is_dir('cores')) {
+        mkdir('cores', 0755, true);
     }
 
-    $call_content = file_get_contents($call_bk_request_file);
-    if (strpos($call_content, "$request_name();") === false) {
-        $call_content .= "\n// Calling $request_name component\n$request_name();\n";
-        file_put_contents($call_bk_request_file, $call_content);
+    $registryFile = 'create_bk_request.php';
+    if (!file_exists($registryFile)) {
+        echo "Missing $registryFile. Restore it from the framework first.\n";
+        return;
     }
 
-    // Step 3: Create an empty core file if it doesn't exist
-    if (!file_exists($core_path)) {
-        file_put_contents($core_path, "<?php\n");
+    $registry = file_get_contents($registryFile);
+    if (strpos($registry, 'function ozi_run_core(') === false) {
+        echo "$registryFile is not the oziScript backend registry. Restore it first.\n";
+        return;
     }
 
-    echo "Backend request '$request_name' created successfully!\n";
+    $corePath = "cores/$request_name.php";
+    $wrapper  = ozi_cli_bk_wrapper_name($request_name);
+
+    if (strpos($registry, "function $wrapper(") !== false || function_exists($wrapper)) {
+        echo "Backend request '$request_name' is already registered.\n";
+        return;
+    }
+
+    if (!file_exists($corePath)) {
+        $stub = "<?php\n\n"
+            . "/**\n"
+            . " * Backend core: $request_name\n"
+            . " * Location: cores/$request_name.php\n"
+            . " *\n"
+            . " * Put your database / business logic here. Database helpers are\n"
+            . " * auto-loaded, so just call ozi_db_*(). Caller parameters are\n"
+            . " * available as normal variables (and as \$params).\n"
+            . " * Return data to have it delivered as JSON, or call api_response().\n"
+            . " */\n\n"
+            . "// Direct file access is blocked (framework-loaded cores define this constant).\n"
+            . "if (!defined('OZI_CORE_ALLOWED')) { http_response_code(403); exit('Direct access forbidden.'); }\n\n"
+            . "// Restrict this core to a screen, e.g. ozi_core_require_screen('login');\n\n"
+            . "return [\n"
+            . "    'ok'     => true,\n"
+            . "    'core'   => '$request_name',\n"
+            . "    'params' => \$params ?? [],\n"
+            . "];\n";
+
+        file_put_contents($corePath, $stub);
+        echo "Created core: $corePath\n";
+    } else {
+        echo "Core already exists, registering it: $corePath\n";
+    }
+
+    $block = "// ozi:bk_request:$request_name:start\n"
+        . "function $wrapper(array \$params = [])\n"
+        . "{\n"
+        . "    //require \"cores/cores_files/db_config.php\";\n"
+        . "    return ozi_run_core('$request_name', \$params);\n"
+        . "}\n"
+        . "ozi_register_bk_request('$request_name', '$wrapper');\n"
+        . "// ozi:bk_request:$request_name:end";
+
+    file_put_contents($registryFile, rtrim($registry) . "\n\n" . $block . "\n");
+
+    echo "Backend request '$request_name' registered in $registryFile.\n";
+    echo "Call it with: call_bk_request('$request_name') or /bk/$request_name\n";
 }
 
-
-// Function to delete a backend request
+/**
+ * Remove the registration and its core from /cores.
+ */
 function delete_bk_request($request_name)
 {
-    $bk_request_file = 'create_bk_request.php';
-    $call_bk_request_file = 'call_bk_request.php';
-    $core_path = "cores/$request_name.php";
-
-    // Step 1: Remove function from create_bk_request.php
-    if (file_exists($bk_request_file)) {
-        $bk_request_content = file_get_contents($bk_request_file);
-
-        // Remove the entire function block
-        $pattern = "/\n\/\/ Creating $request_name\nfunction $request_name\(\)\n\{\n.*?\n\}\n/s";
-        $bk_request_content = preg_replace($pattern, "", $bk_request_content);
-
-        file_put_contents($bk_request_file, $bk_request_content);
+    $request_name = trim((string) $request_name);
+    if (!ozi_cli_bk_valid_name($request_name)) {
+        echo "Invalid backend request name.\n";
+        return;
     }
 
-    // Step 2: Remove function call from call_bk_request.php
-    if (file_exists($call_bk_request_file)) {
-        $call_bk_request_content = file_get_contents($call_bk_request_file);
-        $pattern = "/\n\/\/ Calling $request_name component\n$request_name\(\);\n/s";
-        $call_bk_request_content = preg_replace($pattern, "", $call_bk_request_content);
+    $registryFile = 'create_bk_request.php';
+    if (file_exists($registryFile)) {
+        $registry = file_get_contents($registryFile);
+        $tag      = preg_quote($request_name, '/');
+        $pattern  = '/\n?\/\/ ozi:bk_request:' . $tag . ':start.*?\/\/ ozi:bk_request:' . $tag . ':end\s*\n?/s';
+        $updated  = preg_replace($pattern, "\n", $registry);
 
-        file_put_contents($call_bk_request_file, $call_bk_request_content);
+        if ($updated !== null && $updated !== $registry) {
+            file_put_contents($registryFile, $updated);
+            echo "Removed backend request '$request_name' from $registryFile.\n";
+        } else {
+            echo "Backend request '$request_name' was not registered in $registryFile.\n";
+        }
     }
 
-    // Step 3: Delete core file
-    if (file_exists($core_path)) {
-        unlink($core_path);
+    $corePath = "cores/$request_name.php";
+    if (file_exists($corePath)) {
+        unlink($corePath);
+        echo "Deleted core: $corePath\n";
+    } else {
+        echo "Core $corePath does not exist.\n";
     }
 
     echo "Backend request '$request_name' deleted successfully!\n";
@@ -710,12 +937,12 @@ function ozi_audit() {
 
 /**
  * Ensure the pieces needed for the /api namespace exist:
- *   screens/api, view.php api() and the api.php library registration.
+ *   cores/api, screens/api, view.php api() and the api.php library registration.
  */
 function ensure_api_routing() {
-    if (!is_dir('system_files/api')) {
-        mkdir('system_files/api', 0777, true);
-        echo "Created folder: system_files/api\n";
+    if (!is_dir('cores/api')) {
+        mkdir('cores/api', 0755, true);
+        echo "Created folder: cores/api\n";
     }
 
     if (!file_exists('screens/api')) {
@@ -752,7 +979,12 @@ function create_api($name) {
 
     ensure_api_routing();
 
-    $file = "system_files/api/$name.php";
+    // API endpoints are backend cores, never framework files.
+    if (!is_dir('cores/api')) {
+        mkdir('cores/api', 0755, true);
+    }
+
+    $file = "cores/api/$name.php";
     if (file_exists($file)) {
         echo "API endpoint '$name' already exists at $file\n";
         return;
@@ -760,7 +992,8 @@ function create_api($name) {
 
     $stub = "<?php\n\n"
         . "/*\n"
-        . " * API endpoint: $name\n"
+        . " * API endpoint core: $name\n"
+        . " * Location: cores/api/$name.php\n"
         . " * URL: /api/$name\n"
         . " */\n\n"
         . "api_require_method('GET', 'POST');\n\n"
@@ -778,11 +1011,18 @@ function create_api($name) {
 
 function delete_api($name) {
     $name = preg_replace('/[^a-zA-Z0-9_\-]/', '', $name);
-    $file = "system_files/api/$name.php";
-    if (file_exists($file)) {
-        unlink($file);
-        echo "API endpoint '$name' deleted.\n";
-    } else {
+    $files = ["cores/api/$name.php", "system_files/api/$name.php"]; // legacy fallback
+    $deleted = false;
+
+    foreach ($files as $file) {
+        if (file_exists($file)) {
+            unlink($file);
+            echo "API endpoint '$name' deleted from $file\n";
+            $deleted = true;
+        }
+    }
+
+    if (!$deleted) {
         echo "API endpoint '$name' does not exist.\n";
     }
 }
