@@ -1,5 +1,7 @@
 # 🚀 oziScript Framework
 
+[![CI](https://github.com/datruth14/oziScript/actions/workflows/ci.yml/badge.svg)](https://github.com/datruth14/oziScript/actions/workflows/ci.yml)
+
 **oziScript** is a modern, component-based PHP framework designed for building high-performance PWAs and Hybrid Apps with a **"No-Script" philosophy**. Build beautiful, functional experiences by simply composing reusable widgets—no deep PHP or CSS knowledge required.
 
 ---
@@ -91,7 +93,9 @@ use `php ozi audit` to verify integrity.
 Identity, package id and version for every build come from `system_files/config/app.php`.
 
 See [docs/native-build-validation.md](docs/native-build-validation.md) for the
-mandatory physical-device sign-off before a release.
+mandatory physical-device sign-off and
+[docs/release-checklist.md](docs/release-checklist.md) for the full production
+release gate.
 
 ### Audit Dependencies
 - `php ozi audit` (checks installed widgets/plugins against `system_files/deps.sha256.json`)
@@ -450,7 +454,8 @@ curl https://yoursite.com/api/status
 - `system_files/migrations/`: Optional versioned DB migrations.
 - `tests/`: Lint, smoke, PHPUnit unit tests and the coverage gate.
 - `phpunit.xml.dist`: PHPUnit config with `src/` coverage.
-- `docs/native-build-validation.md`: Physical-device release checklist.
+- `docs/native-build-validation.md`: Physical-device validation steps.
+- `docs/release-checklist.md`: Production release sign-off template.
 - `.github/workflows/ci.yml`: CI for lint, SQLite tests, coverage gate and smoke tests.
 - `system_files/libraries/api.php`: JSON API layer (`api_response`, `api_input`, `ApiDispatch`).
 - `system_files/libraries/device_bridge.php`: `OziDevice` platform bridge.

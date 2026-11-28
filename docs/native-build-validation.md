@@ -55,4 +55,5 @@ Use a real phone/tablet/desktop, not only a simulator or emulator:
 
 CI can run lint, unit tests, in-memory SQLite tests, coverage and HTTP smoke
 tests. It cannot run the physical-device checklist; that sign-off belongs to
-the release process.
+the release process. Record it in
+[release-checklist.md](release-checklist.md).
