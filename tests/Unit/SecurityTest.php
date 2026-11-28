@@ -37,6 +37,29 @@ final class SecurityTest extends TestCase
         self::assertFalse($csrf->verify($old));
     }
 
+    /**
+     * @runInSeparateProcess
+     * @preserveGlobalState disabled
+     */
+    public function testCsrfUsesSessionWhenAvailable(): void
+    {
+        if (session_status() === PHP_SESSION_NONE) {
+            @session_start();
+        }
+
+        $csrf  = new Csrf();
+        $token = $csrf->token();
+
+        self::assertSame($token, $_SESSION['ozi_csrf_token'] ?? null);
+        self::assertTrue($csrf->verify($token));
+
+        $new = $csrf->regenerate();
+        self::assertNotSame($token, $new);
+        self::assertSame($new, $_SESSION['ozi_csrf_token'] ?? null);
+
+        session_write_close();
+    }
+
     public function testAuthRolesAndPermissions(): void
     {
         ozi_auth()->login(['id' => 7, 'name' => 'Test'], ['editor']);

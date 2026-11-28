@@ -10,9 +10,9 @@ namespace Ozi\Session;
  */
 final class Session
 {
-    public static function boot(array $config = []): void
+    public static function boot(array $config = [], bool $force = false): void
     {
-        if (php_sapi_name() === 'cli' || session_status() === PHP_SESSION_ACTIVE) {
+        if (!$force && (php_sapi_name() === 'cli' || session_status() === PHP_SESSION_ACTIVE)) {
             return;
         }
 

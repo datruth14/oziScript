@@ -105,6 +105,8 @@ final class DatabaseTest extends TestCase
         self::assertTrue(Manager::update('todos', $id, ['done' => 1]));
         self::assertTrue(Manager::delete('todos', $id));
         self::assertSame('sqlite', Manager::config()['driver']);
+        self::assertInstanceOf(OziDbStore::class, Manager::store());
+        self::assertSame($id, Manager::lastId());
     }
 
     public function testManagerTransactionRawQueriesAndInfo(): void

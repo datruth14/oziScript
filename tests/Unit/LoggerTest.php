@@ -45,6 +45,43 @@ final class LoggerTest extends TestCase
         }
     }
 
+    public function testConvenienceMethodsWriteEveryLevel(): void
+    {
+        $file   = sys_get_temp_dir() . '/ozi-log-' . bin2hex(random_bytes(4)) . '.log';
+        $logger = new Logger($file, 'levels');
+
+        try {
+            $logger->emergency('emergency');
+            $logger->alert('alert');
+            $logger->critical('critical');
+            $logger->error('error');
+            $logger->warning('warning');
+            $logger->notice('notice');
+            $logger->info('info');
+            $logger->debug('debug');
+
+            $contents = (string) file_get_contents($file);
+            foreach (['EMERGENCY', 'ALERT', 'CRITICAL', 'ERROR', 'WARNING', 'NOTICE', 'INFO', 'DEBUG'] as $level) {
+                self::assertStringContainsString('"level":"' . $level . '"', $contents);
+            }
+        } finally {
+            if (is_file($file)) {
+                unlink($file);
+            }
+        }
+    }
+
+    public function testRequestIdFromHeader(): void
+    {
+        $_SERVER['HTTP_X_REQUEST_ID'] = 'header-request-123';
+
+        try {
+            self::assertSame('header-request-123', Logger::newRequestId());
+        } finally {
+            unset($_SERVER['HTTP_X_REQUEST_ID']);
+        }
+    }
+
     public function testRequestId(): void
     {
         self::assertNotSame('', ozi_request_id());
