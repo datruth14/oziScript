@@ -20,7 +20,20 @@ function api_response(mixed $data = [], int $status = 200): void
 {
     if (!headers_sent()) {
         header('Content-Type: application/json; charset=utf-8');
-        header('Access-Control-Allow-Origin: *');
+
+        // Same-origin by default. Add origins with API_ALLOWED_ORIGINS in .env.
+        $allowed = function_exists('ozi_app_config')
+            ? (array) ozi_app_config('api_allowed_origins', [])
+            : [];
+        $origin  = (string) ($_SERVER['HTTP_ORIGIN'] ?? '');
+
+        if (in_array('*', $allowed, true)) {
+            header('Access-Control-Allow-Origin: *');
+        } elseif ($origin !== '' && in_array($origin, $allowed, true)) {
+            header('Access-Control-Allow-Origin: ' . $origin);
+            header('Vary: Origin');
+        }
+
         header('Access-Control-Allow-Headers: Content-Type, Authorization, Accept');
         header('Access-Control-Allow-Methods: GET, POST, PUT, PATCH, DELETE, OPTIONS');
         if ($_SERVER['REQUEST_METHOD'] === 'OPTIONS') {

@@ -16,22 +16,41 @@
  * This file is auto-loaded by system_config.php for every request.
  */
 
+$oziDbRoot = dirname(__DIR__, 2);
+$oziEnv    = static fn (string $key, mixed $default = null): mixed => function_exists('ozi_env')
+    ? ozi_env($key, $default)
+    : $default;
+
+$oziDbFile = (string) $oziEnv('DB_FILE', '');
+if ($oziDbFile === '') {
+    // The only database file shipped with the framework.
+    $oziDbFile = $oziDbRoot . DIRECTORY_SEPARATOR . 'database.sql';
+} elseif (
+    !str_starts_with($oziDbFile, ':')
+    && $oziDbFile[0] !== DIRECTORY_SEPARATOR
+    && $oziDbFile[0] !== '/'
+    && $oziDbFile[0] !== '\\'
+    && preg_match('/^[A-Za-z]:/', $oziDbFile) !== 1
+) {
+    // Resolve relative .env paths from the project root.
+    $oziDbFile = $oziDbRoot . DIRECTORY_SEPARATOR . $oziDbFile;
+}
+
 $ozi_db_config = [
-    // 'sqlite' or 'mysql'
-    'driver' => 'sqlite',
+    // 'sqlite' or 'mysql'. Defaults here can be overridden by .env.
+    'driver' => strtolower((string) $oziEnv('DB_DRIVER', 'sqlite')),
 
     'sqlite' => [
-        // The only database file shipped with the framework.
-        'file' => dirname(__DIR__, 2) . DIRECTORY_SEPARATOR . 'database.sql',
+        'file' => $oziDbFile,
     ],
 
     'mysql' => [
-        'host'    => 'localhost',
-        'port'    => 3306,
-        'name'    => '',
-        'user'    => 'root',
-        'pass'    => '',
-        'charset' => 'utf8mb4',
+        'host'    => (string) $oziEnv('DB_HOST', 'localhost'),
+        'port'    => (int) $oziEnv('DB_PORT', 3306),
+        'name'    => (string) $oziEnv('DB_NAME', ''),
+        'user'    => (string) $oziEnv('DB_USER', 'root'),
+        'pass'    => (string) $oziEnv('DB_PASS', ''),
+        'charset' => (string) $oziEnv('DB_CHARSET', 'utf8mb4'),
     ],
 ];
 
@@ -541,6 +560,98 @@ if (!function_exists('ozi_db_last_id')) {
     function ozi_db_last_id(): int
     {
         return ozi_db()->lastInsertId();
+    }
+}
+
+if (!function_exists('ozi_db_migration_files')) {
+    /**
+     * Load versioned migration files from a directory.
+     *
+     * Each file is named <version>.php and may either perform work directly
+     * using the injected $db, or return a SQL string.
+     */
+    function ozi_db_migration_files(string $directory): array
+    {
+        $directory = rtrim($directory, '/\\');
+        $files     = glob($directory . DIRECTORY_SEPARATOR . '*.php') ?: [];
+        sort($files, SORT_STRING);
+
+        $migrations = [];
+        foreach ($files as $file) {
+            $version = basename($file, '.php');
+            $migrations[$version] = static function (OziDbStore $db) use ($file): void {
+                $result = require $file;
+
+                if (is_string($result) && trim($result) !== '') {
+                    foreach (explode(';', $result) as $sql) {
+                        $sql = trim($sql);
+                        if ($sql !== '') {
+                            $db->exec($sql);
+                        }
+                    }
+                }
+            };
+        }
+
+        return $migrations;
+    }
+}
+
+if (!function_exists('ozi_db_migrate')) {
+    /**
+     * Apply pending migrations once and return a small report.
+     *
+     * Version '1' is the built-in baseline: the schema already inside
+     * database.sql. Custom migrations live in system_files/migrations/.
+     */
+    function ozi_db_migrate(array $migrations = []): array
+    {
+        $db = ozi_db();
+
+        $db->exec(
+            'CREATE TABLE IF NOT EXISTS ozi_migrations ('
+            . ' version VARCHAR(50) NOT NULL PRIMARY KEY,'
+            . ' applied_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP'
+            . ')'
+        );
+
+        $applied = array_column($db->query('SELECT version FROM ozi_migrations'), 'version');
+        $report  = [];
+
+        if (!in_array('1', $applied, true)) {
+            $db->exec("INSERT INTO ozi_migrations (version) VALUES ('1')");
+            $applied[]  = '1';
+            $report[]   = ['version' => '1', 'status' => 'applied'];
+        } else {
+            $report[] = ['version' => '1', 'status' => 'skipped'];
+        }
+
+        ksort($migrations, SORT_STRING);
+        foreach ($migrations as $version => $migration) {
+            $version = (string) $version;
+
+            if ($version === '1' || in_array($version, $applied, true)) {
+                $report[] = ['version' => $version, 'status' => 'skipped'];
+                continue;
+            }
+
+            if (is_callable($migration)) {
+                $migration($db);
+            } elseif (is_string($migration) && trim($migration) !== '') {
+                foreach (explode(';', $migration) as $sql) {
+                    $sql = trim($sql);
+                    if ($sql !== '') {
+                        $db->exec($sql);
+                    }
+                }
+            }
+
+            $db->exec('INSERT INTO ozi_migrations (version) VALUES (?)', [$version]);
+            $applied[] = $version;
+            $report[]  = ['version' => $version, 'status' => 'applied'];
+        }
+
+        return $report;
     }
 }
 

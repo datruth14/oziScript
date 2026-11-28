@@ -12,6 +12,13 @@ function ozi_app_config(?string $key = null, mixed $default = null): mixed
     static $config = null;
 
     if ($config === null) {
+        $originsEnv = function_exists('ozi_env')
+            ? (string) ozi_env('API_ALLOWED_ORIGINS', '')
+            : '';
+        $allowedOrigins = $originsEnv === ''
+            ? []
+            : array_values(array_filter(array_map('trim', explode(',', $originsEnv))));
+
         $config = [
             // Application identity (used for native package ids and PWA)
             'name'       => 'oziScript App',
@@ -21,8 +28,10 @@ function ozi_app_config(?string $key = null, mixed $default = null): mixed
             'package_id' => 'com.ozi.myapp',
 
             // Base URL the native wrappers load at build time.
-            // Leave "http://localhost:3000" for local development.
-            'server_url' => 'http://localhost:3000',
+            // Override with APP_SERVER_URL in .env for each environment.
+            'server_url' => function_exists('ozi_env')
+                ? (string) ozi_env('APP_SERVER_URL', 'http://localhost:3000')
+                : 'http://localhost:3000',
 
             // Set to false to block cleartext (http://) traffic in native wrappers.
             'allow_http' => true,
@@ -49,6 +58,10 @@ function ozi_app_config(?string $key = null, mixed $default = null): mixed
 
             // API namespace used by the ApiRouter. Change with care.
             'api_namespace' => 'api',
+
+            // Browser origins allowed to call /bk/* and /api/*.
+            // Empty means same-origin only. Set API_ALLOWED_ORIGINS in .env.
+            'api_allowed_origins' => $allowedOrigins,
 
             // URL namespace for named backend requests stored in /cores.
             // Example: /bk/saveOrder/id/12

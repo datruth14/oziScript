@@ -11,6 +11,12 @@ if (php_sapi_name() !== 'cli' && session_status() === PHP_SESSION_NONE) {
     @session_start();
 }
 
+// Marks cores as framework-loaded. A direct hit on /cores/<file>.php never
+// boots index.php, so this constant is absent and the core guard exits.
+if (!defined('OZI_CORE_ALLOWED')) {
+    define('OZI_CORE_ALLOWED', true);
+}
+
 function linkTo($target)
 {
     if (strpos($target, '&&') !== false) {
@@ -46,6 +52,9 @@ function linkTo($target)
 $files = [
     'libraries' => [
         /*=======  GETTING LIBRARIES FILES ....  ============*/
+
+        //calling optional .env loader (secrets are never committed)
+        require "system_files/config/env.php",
 
         //calling app config (single source of truth for builds/bridge) 
         require "system_files/config/app.php",

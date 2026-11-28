@@ -243,6 +243,52 @@ $commands = [
         delete_bk_request($argv[2]);
     },
 
+    // Database maintenance: php ozi db migrate | status
+    'db' => function ($action = null) {
+        global $argv;
+
+        if (php_sapi_name() !== 'cli') {
+            echo "This script can only be run from the command line.\n";
+            return;
+        }
+
+        $action = strtolower((string) $action);
+
+        if ($action !== 'migrate' && $action !== 'status') {
+            echo "Usage:\n";
+            echo "  php ozi db migrate\n";
+            echo "  php ozi db status\n";
+            return;
+        }
+
+        try {
+            if ($action === 'migrate') {
+                $directory = dirname(__DIR__, 3) . DIRECTORY_SEPARATOR
+                    . 'system_files' . DIRECTORY_SEPARATOR . 'migrations';
+                $migrations = function_exists('ozi_db_migration_files')
+                    ? ozi_db_migration_files($directory)
+                    : [];
+
+                foreach (ozi_db_migrate($migrations) as $result) {
+                    echo "{$result['version']}: {$result['status']}\n";
+                }
+                echo "Baseline schema is in database.sql.\n";
+                return;
+            }
+
+            $info = ozi_db_info();
+            echo "driver: " . $info['driver'] . "\n";
+            echo "mode:   " . $info['mode'] . "\n";
+            if (!empty($info['file'])) {
+                echo "file:   " . $info['file'] . "\n";
+            }
+            echo "tables: " . implode(', ', $info['tables']) . "\n";
+        } catch (Throwable $e) {
+            echo "Database error: " . $e->getMessage() . "\n";
+            exit(1);
+        }
+    },
+
     //comand line to build/package apps
     'build' => function () {
         global $argv;

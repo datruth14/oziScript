@@ -3,6 +3,9 @@ native/
 node_modules/
 vendor/
 
+# Local secrets (defaults live in system_files/config/*.php)
+.env
+
 # Databases (the only shipped DB is database.sql)
 *.db
 *.sqlite

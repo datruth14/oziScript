@@ -435,12 +435,40 @@ ozi_db_exec($sql, $params)
 Advanced access: $conn = ozi_db(); $conn->query($sql, $params).
 
 To switch to MySQL, set 'driver' => 'mysql' and fill in the credentials in
-system_files/config/db_config.php. Create the matching tables in MySQL first.
-The ozi_db_* helpers do not change. The SQLite driver requires pdo_sqlite; a
-missing extension is an error, not a reason to create a fallback file.
+system_files/config/db_config.php, or override them with a gitignored .env
+(copy .env.example). Create the matching tables in MySQL first. The ozi_db_*
+helpers do not change. The SQLite driver requires pdo_sqlite; a missing
+extension is an error, not a reason to create a fallback file.
+
+For schema changes after launch, add a versioned PHP file in
+system_files/migrations/ and run php ozi db migrate. Applied versions are
+tracked in ozi_migrations, so migrations are idempotent. Do not add a second
+database file.
 
 Never put connection code or SQL outside Cores. Sanitize all user input and
 prevent SQL injection.
+
+---
+
+## Security Rules
+
+Cores remain in /cores. Apache is protected by cores/.htaccess; on Nginx add:
+
+    location ^~ /cores/ { deny all; return 403; }
+
+JSON responses are same-origin only unless API_ALLOWED_ORIGINS lists exact
+origins in .env. Use * only for a genuinely public API. Secrets belong in
+.env, never in committed files. The front controller defines OZI_CORE_ALLOWED;
+direct core requests never boot it and are rejected by the guard.
+
+---
+
+## Testing Rules
+
+Run php tests/run.php for lint plus in-memory SQLite helper tests, and
+bash tests/smoke.sh for HTTP route checks. CI runs both on PHP 8.3 with
+pdo_sqlite. Keep tests dependency-free and never write test data to
+database.sql.
 
 ---
 

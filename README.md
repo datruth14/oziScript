@@ -290,7 +290,65 @@ The same `ozi_db_*` calls keep working, so you do not rewrite your cores.
 The default SQLite driver requires `pdo_sqlite`; if it is missing you get a
 clear error telling you to enable it or switch to MySQL.
 
-### 7. JSON API for Native Apps
+### 7. Environment and secrets
+
+Defaults stay in `system_files/config/app.php` and
+`system_files/config/db_config.php`. Copy `.env.example` to `.env` for local or
+production overrides — `.env` is gitignored, so passwords never enter Git.
+
+```bash
+cp .env.example .env
+```
+
+Common values:
+
+```dotenv
+DB_DRIVER=mysql
+DB_HOST=localhost
+DB_NAME=my_app
+DB_USER=my_user
+DB_PASS=secret
+APP_SERVER_URL=https://myapp.example.com
+API_ALLOWED_ORIGINS=https://myapp.example.com,https://admin.example.com
+```
+
+`DB_FILE` also accepts `:memory:` for tests. Relative paths resolve from the
+project root.
+
+### 8. Migrations
+
+`database.sql` remains the only shipped database. For changes after launch,
+add a versioned file in `system_files/migrations/` and apply it:
+
+```bash
+php ozi db migrate
+php ozi db status
+```
+
+Applied versions are tracked in `ozi_migrations`, so re-running is safe.
+
+### 9. Hardening for production
+
+- Cores stay in `/cores`. Apache is protected by `cores/.htaccess`. On Nginx
+  add this to your server block:
+  ```nginx
+  location ^~ /cores/ { deny all; return 403; }
+  ```
+- JSON responses are **same-origin only** by default. Add exact origins to
+  `API_ALLOWED_ORIGINS`; use `*` only for genuinely public APIs.
+- Never commit `.env`. Keep database credentials out of tracked PHP files.
+
+### 10. Tests and CI
+
+```bash
+php tests/run.php     # lint + DB helper tests (in-memory SQLite)
+bash tests/smoke.sh   # HTTP smoke test on port 3999
+```
+
+GitHub Actions runs both on every push and pull request (PHP 8.3 +
+`pdo_sqlite`).
+
+### 11. JSON API for Native Apps
 Cores are also reusable as raw JSON endpoints reachable by your native screen, AJAX, or any script:
 ```php
 // cores/api/status.php
@@ -312,9 +370,14 @@ curl https://yoursite.com/api/status
 - `cores/<name>.php`: Named backend requests (`/bk/<name>`, `call_bk_request('<name>')`).
 - `cores/api/`: JSON API endpoint cores (`/api/<name>`, `/api/db_status`).
 - `database.sql`: The one default database (SQLite file).
+- `.env.example`: Template for local secrets; copy to gitignored `.env`.
 - `system_files/`: Framework libraries, config, plugins and installed widgets — no app backend.
 - `system_files/config/app.php`: Single app config (name, version, package id, build URL).
 - `system_files/config/db_config.php`: The only DB config/switch + auto-loaded `ozi_db_*` helpers.
+- `system_files/config/env.php`: Dependency-free `.env` loader.
+- `system_files/migrations/`: Optional versioned DB migrations.
+- `tests/`: Lint, DB helper and HTTP smoke tests.
+- `.github/workflows/ci.yml`: CI for lint + smoke tests.
 - `system_files/libraries/api.php`: JSON API layer (`api_response`, `api_input`, `ApiDispatch`).
 - `system_files/libraries/device_bridge.php`: `OziDevice` platform bridge.
 - `system_files/deps.sha256.json`: Integrity manifest for installed widgets/plugins.
